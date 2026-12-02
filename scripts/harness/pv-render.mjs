@@ -70,7 +70,7 @@ export default async function ({ evaluate, mouse, sleep }) {
     return true; })()`).catch(() => null);
   const e = await evaluate(`(() => { const a = [...document.querySelectorAll('.pv-fx .vll-lib-actions')];
     return a.map((x) => [...x.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))); })()`);
-  ok("(e) gear: third button after Collapse all, labelled", J(e[0]) === J(["Expand all boxes", "Collapse all boxes", "Open Vault Link Library settings"]), J(e));
+  ok("(e) gear: third button after Collapse all, labelled", J(e[0]) === J(["Expand all boxes", "Collapse all boxes", "Open Link Library settings"]), J(e));
   ok("(e) no onOpenSettings: two buttons, as today", J(e[1]) === J(["Expand all boxes", "Collapse all boxes"]), J(e));
   if (e[0]?.length === 3) {
     await click(".pv-fx .vll-lib-actions button:nth-child(3)");

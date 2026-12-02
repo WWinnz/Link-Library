@@ -1,4 +1,4 @@
-# Vault Link Library
+# Link Library
 
 Turn a code block into a link library: boxes of web links with preview cards, tags, drag and drop, and reading status.
 
@@ -8,7 +8,7 @@ Desktop only.
 
 ## Getting started
 
-1. Open the command palette and run **Insert link box** (one box) or **Insert link library** (a frame that holds several boxes).
+1. Open the command palette and run **Insert link box** (one box) or **Insert library** (a frame that holds several boxes).
 2. Use **Add Link** on the box header to add one link or many at once, or click **Paste Link** and press Cmd/Ctrl+V. You can also drop a URL on **Paste Link**.
 3. Open a link's row to see its preview card. Hover a row for a quick preview.
 
@@ -66,7 +66,7 @@ Each setting shows a live preview of the part of a box it changes, ringed in red
 ## Commands
 
 - **Insert link box**: asks for a name (optional), then adds an empty box at the cursor.
-- **Insert link library**: asks for a name (optional), then adds a Link Library with one box at the cursor.
+- **Insert library**: asks for a name (optional), then adds a Link Library with one box at the cursor.
 - **Add link**: adds a link to a box in the current note, asking which box when the note has more than one.
 - **Manage tags**: renames or recolours tags.
 
@@ -143,9 +143,9 @@ Keys the plugin does not know are kept as they are when it writes the block. A b
 
 ## Installation
 
-From Obsidian: **Settings → Community plugins → Browse**, search for "Vault Link Library", then install and enable it.
+From Obsidian: **Settings → Community plugins → Browse**, search for "Link Library", then install and enable it.
 
-By hand: download `main.js`, `manifest.json` and `styles.css` from the latest release into `<your vault>/.obsidian/plugins/vault-link-library/`, then enable the plugin in **Settings → Community plugins**.
+By hand: download `main.js`, `manifest.json` and `styles.css` from the latest release into `<your vault>/.obsidian/plugins/link-library/`, then enable the plugin in **Settings → Community plugins**.
 
 ## License
 

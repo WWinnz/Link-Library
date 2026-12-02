@@ -545,7 +545,7 @@ export function renderLibraryFrame(
     makeIconBtn(actions, "chevrons-down-up", masterLabels[1], opts.onCollapseAll)
   ];
   // The way to the plugin's settings; Auto collapse leaves it on.
-  if (opts.onOpenSettings) makeIconBtn(actions, "settings", "Open Vault Link Library settings", opts.onOpenSettings);
+  if (opts.onOpenSettings) makeIconBtn(actions, "settings", "Open Link Library settings", opts.onOpenSettings);
   // Under Auto collapse the masters stay, dimmed and saying why (disabled, not hidden).
   const syncMasterBtns = (auto: boolean) =>
     masterBtns.forEach((b, k) => {

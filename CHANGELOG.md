@@ -6,6 +6,11 @@ The first public release: a cleaner box with icon actions, drag and drop rebuilt
 from scratch, a four-step learning status that can be turned off, and a block
 format that later versions can extend without breaking this one.
 
+The plugin is now called **Link Library** (id `link-library`; it was Vault Link
+Library, `vault-link-library`). Notes need no change: blocks are still
+` ```link-library ` fences. The command **Insert link library** is now
+**Insert library**, since the palette already shows the plugin's name.
+
 **Headers and rows**
 
 - Box and Mini-Group headers show the link count, the tags and one coloured dot

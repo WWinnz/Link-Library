@@ -1,5 +1,5 @@
 /*
-Vault Link Library — styles. All classes are vll-* scoped. Colours come from the plugin's own
+Link Library — styles. All classes are vll-* scoped. Colours come from the plugin's own
 tokens, never from the Obsidian theme, so a theme looks the same in every vault:
   - per-theme tokens: one block per theme and mode (Classic on `.vll-root` and
     `body.theme-dark .vll-root`; every other theme on `.vll-root.vll-skin-<value>` and

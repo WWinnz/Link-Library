@@ -201,7 +201,7 @@ export default class VaultLinkLibraryPlugin extends Plugin {
     this.registerEditorExtension(cursorGuard((state) => state.field(editorLivePreviewField, false) ?? false));
 
     // Palette command: prompt for a title, then drop a fresh fence at the cursor.
-    // Obsidian prefixes the plugin name in the palette ("Vault Link Library: …"),
+    // Obsidian prefixes the plugin name in the palette ("Link Library: …"),
     // so the name must not repeat it (community review guideline).
     this.addCommand({
       id: "insert-link-box",
@@ -217,8 +217,8 @@ export default class VaultLinkLibraryPlugin extends Plugin {
     // Insert a Link Library: an outer frame that holds several Link Boxes with a
     // master Expand All / Collapse All. Starts with one named box.
     this.addCommand({
-      id: "insert-link-library",
-      name: "Insert link library",
+      id: "insert-link-library", // id kept from before the rename, so hotkeys bound to it still work
+      name: "Insert library", // the palette shows "Link Library: Insert library"
       editorCallback: (editor) => {
         new InsertBoxModal(
           this.app,
@@ -230,7 +230,7 @@ export default class VaultLinkLibraryPlugin extends Plugin {
             };
             this.insertFenceAtCursor(editor, config);
           },
-          { heading: "Insert link library", placeholder: "library name (optional)" }
+          { heading: "Insert library", placeholder: "library name (optional)" }
         ).open();
       }
     });
@@ -238,7 +238,7 @@ export default class VaultLinkLibraryPlugin extends Plugin {
     // Palette command: append a link to any link component in this note — no need
     // to scroll to it or enter edit mode. Scans the note for every Link Box (and
     // every box inside a Link Library); if there's more than one, a picker asks
-    // which. Pairs with "Insert link box" / "Insert link library".
+    // which. Pairs with "Insert link box" / "Insert library".
     this.addCommand({
       id: "add-link-to-box",
       name: "Add link",
@@ -1107,7 +1107,7 @@ export default class VaultLinkLibraryPlugin extends Plugin {
     }
     const targets = parseNoteTargets(text);
     if (!targets.length) {
-      new Notice('Link Library: nothing to add to — run "Insert link box" or "Insert link library" first.');
+      new Notice('Link Library: nothing to add to — run "Insert link box" or "Insert library" first.');
       return;
     }
     const proceed = (t: AddTarget) =>
