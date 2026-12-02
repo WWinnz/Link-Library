@@ -8,6 +8,12 @@ Everything lives in the note. A `link-library` code block holds the links as JSO
 
 Desktop only.
 
+## Installation
+
+From Obsidian: **Settings → Community plugins → Browse**, search for "Link Library", then install and enable it.
+
+By hand: download `main.js`, `manifest.json` and `styles.css` from the latest release into `<your vault>/.obsidian/plugins/link-library/`, then enable the plugin in **Settings → Community plugins**.
+
 ## Getting started
 
 1. Open the command palette and run **Insert link box** (one box) or **Insert library** (a frame that holds several boxes).
@@ -58,6 +64,13 @@ Turn on **Learning status** in the settings to give every link a status: In prog
 
 Every delete (a link, several links, a Mini-Group, a box) asks for confirmation first.
 
+## Commands
+
+- **Insert link box**: asks for a name (optional), then adds an empty box at the cursor.
+- **Insert library**: asks for a name (optional), then adds a Link Library with one box at the cursor.
+- **Add link**: adds a link to a box in the current note, asking which box when the note has more than one.
+- **Manage tags**: renames or recolours tags.
+
 ## Settings
 
 Each setting shows a live preview of the part of a box it changes, ringed in red and drawn in your current theme. The previews use made-up links: they never connect to the internet and never change a note.
@@ -73,13 +86,6 @@ Each setting shows a live preview of the part of a box it changes, ringed in red
 | Auto collapse | A box or Mini-Group opens while the pointer rests on it and folds when the pointer leaves; one box and one Mini-Group at a time, and the page never jumps under the pointer. Expand all and Collapse all are off while it is on. Off by default. |
 | Tags | Opens **Manage tags**. |
 
-## Commands
-
-- **Insert link box**: asks for a name (optional), then adds an empty box at the cursor.
-- **Insert library**: asks for a name (optional), then adds a Link Library with one box at the cursor.
-- **Add link**: adds a link to a box in the current note, asking which box when the note has more than one.
-- **Manage tags**: renames or recolours tags.
-
 ## Network use
 
 The plugin connects to the websites of the links you add, and to nothing else. It uses no third-party service, sends nothing to the author, collects no analytics and needs no account.
@@ -91,6 +97,12 @@ The plugin connects to the websites of the links you add, and to nothing else. I
 **Limit of live previews.** Electron does not let a plugin block a page from starting to navigate. The plugin closes a live preview as soon as the page heads for an address that is not `http`, `https` or `about:blank`, but it cannot stop the navigation before it starts. Use live previews only for sites you trust.
 
 Only `http` and `https` links are accepted. A block that contains any other kind of link is not drawn.
+
+## Limits
+
+- **Desktop only.** The plugin is not available on mobile.
+- **Callouts and lists.** A block inside a callout or a list is drawn but cannot be changed from its box, because Obsidian gives no reliable position for it. Move the block to the top level of the note to edit it.
+- **Live Preview.** The cursor steps over a rendered block instead of opening its JSON. To edit the JSON by hand, switch the note to Source mode.
 
 ## The code block
 
@@ -144,18 +156,6 @@ A Link Library:
 | `status` | link | `"extracted"`, `"done"` or `"archived"`. Leave it out for In progress. |
 
 Keys the plugin does not know are kept as they are when it writes the block. A block with more than 20 links is saved as one line of JSON, because Live Preview draws a tall code block only once you scroll to it.
-
-## Limits
-
-- **Desktop only.** The plugin is not available on mobile.
-- **Callouts and lists.** A block inside a callout or a list is drawn but cannot be changed from its box, because Obsidian gives no reliable position for it. Move the block to the top level of the note to edit it.
-- **Live Preview.** The cursor steps over a rendered block instead of opening its JSON. To edit the JSON by hand, switch the note to Source mode.
-
-## Installation
-
-From Obsidian: **Settings → Community plugins → Browse**, search for "Link Library", then install and enable it.
-
-By hand: download `main.js`, `manifest.json` and `styles.css` from the latest release into `<your vault>/.obsidian/plugins/link-library/`, then enable the plugin in **Settings → Community plugins**.
 
 ## License
 
