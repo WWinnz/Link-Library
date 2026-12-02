@@ -556,7 +556,7 @@ body.theme-dark .vll-root {
   cursor: grabbing !important;
 }
 /* A page embedded in an open row would swallow the pointer while a card passes over it. */
-.vll-drag-live webview,
+.vll-drag-live .vll-webview-frame,
 .vll-drag-live iframe {
   pointer-events: none;
 }

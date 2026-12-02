@@ -72,13 +72,13 @@ export function holdBlock(sourcePath: string, el: HTMLElement, source: string): 
   const p = pending.get(sourcePath);
   if (!p || p.expires < Date.now() || p.source !== norm(source)) return () => {};
   pending.delete(sourcePath);
-  if (p.height > 0) el.style.minHeight = `${p.height}px`;
+  if (p.height > 0) el.setCssStyles({ minHeight: `${p.height}px` });
   return () => {
     p.restoreScroll();
     // Two frames: the first lets the new DOM lay out, the second releases the pin after it painted.
     window.requestAnimationFrame(() =>
       window.requestAnimationFrame(() => {
-        el.style.minHeight = "";
+        el.setCssStyles({ minHeight: "" });
         p.restoreScroll();
       })
     );

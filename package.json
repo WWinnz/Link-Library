@@ -1,6 +1,6 @@
 {
   "name": "link-library",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Turn a code block into a link library: boxes of web links with preview cards, tags, drag and drop, and reading status.",
   "main": "main.js",
   "scripts": {

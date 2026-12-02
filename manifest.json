@@ -1,7 +1,7 @@
 {
   "id": "link-library",
   "name": "Link Library",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minAppVersion": "1.5.0",
   "description": "Turn a code block into a link library: boxes of web links with preview cards, tags, drag and drop, and reading status.",
   "author": "WWinnz",

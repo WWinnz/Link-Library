@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.1
+
+Fixes from the Obsidian Community directory's automated review of 1.0.0.
+
+- The block keeps its height across a redraw with Obsidian's `setCssStyles`
+  instead of setting the style directly.
+- The command **Insert library** has the id `insert-library` (it was
+  `insert-link-library`, which repeats the plugin id). A hotkey bound to the old
+  id needs to be set again.
+- The README says which notes the plugin reads and writes, and when it uses the
+  clipboard.
+
 ## 1.0.0
 
 The first public release: a cleaner box with icon actions, drag and drop rebuilt

@@ -217,7 +217,7 @@ export default class VaultLinkLibraryPlugin extends Plugin {
     // Insert a Link Library: an outer frame that holds several Link Boxes with a
     // master Expand All / Collapse All. Starts with one named box.
     this.addCommand({
-      id: "insert-link-library", // id kept from before the rename, so hotkeys bound to it still work
+      id: "insert-library", // a command id must not repeat the plugin id (Obsidian adds it as a prefix)
       name: "Insert library", // the palette shows "Link Library: Insert library"
       editorCallback: (editor) => {
         new InsertBoxModal(

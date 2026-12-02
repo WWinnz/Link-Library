@@ -98,6 +98,11 @@ The plugin connects to the websites of the links you add, and to nothing else. I
 
 Only `http` and `https` links are accepted. A block that contains any other kind of link is not drawn.
 
+## Files and clipboard
+
+- **Notes.** The plugin writes to a note when you change a block in it, insert a new block or remove one. To suggest tags and to count them in **Manage tags**, it reads every note in your vault and looks only at its `link-library` blocks. Renaming a tag in **Manage tags** rewrites that tag in every block that uses it.
+- **Clipboard.** The plugin reads the clipboard only when you press Cmd/Ctrl+V on **Paste Link** after clicking it, and writes to the clipboard only when you click a copy icon.
+
 ## Limits
 
 - **Desktop only.** The plugin is not available on mobile.
