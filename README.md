@@ -162,6 +162,12 @@ A Link Library:
 
 Keys the plugin does not know are kept as they are when it writes the block. A block with more than 20 links is saved as one line of JSON, because Live Preview draws a tall code block only once you scroll to it.
 
+## Support
+
+If Link Library saves you time, you can buy me a coffee. Thank you!
+
+<a href="https://buymeacoffee.com/willy_kmdr"><img src="images/buy-me-a-coffee.png" alt="Buy me a coffee" width="200"></a>
+
 ## License
 
 [MIT](LICENSE)
