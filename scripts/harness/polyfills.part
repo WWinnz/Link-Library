@@ -1,0 +1,54 @@
+  <script>
+    const q = new URLSearchParams(location.search);
+    document.body.classList.add(q.get("theme") === "light" ? "theme-light" : "theme-dark");
+    window.__MISSING = new Set();
+    window.__NOTICES = [];
+    window.__LOG = [];
+    window.__COPIED = null;
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => void (window.__COPIED = t) }, configurable: true });
+
+    // --- the parts of Obsidian's DOM helpers that the renderer uses ---
+    const applyInfo = (el, o) => {
+      if (!o) return el;
+      if (typeof o === "string") return (el.className = o), el;
+      if (o.cls) for (const c of Array.isArray(o.cls) ? o.cls : String(o.cls).split(/\s+/)) if (c) el.classList.add(c);
+      if (o.text != null) el.append(o.text);
+      if (o.attr) for (const [k, v] of Object.entries(o.attr)) if (v != null && v !== false) el.setAttribute(k, String(v));
+      for (const k of ["title", "type", "value", "placeholder", "href"]) if (o[k] != null) el[k] = o[k];
+      return el;
+    };
+    window.createEl = (tag, o, cb) => { const el = applyInfo(document.createElement(tag), o); if (cb) cb(el); return el; };
+    window.createDiv = (o, cb) => createEl("div", o, cb);
+    window.createSpan = (o, cb) => createEl("span", o, cb);
+    window.activeDocument = document;
+    window.activeWindow = window;
+    Node.prototype.createEl = function (tag, o, cb) { const el = createEl(tag, o); if (o && o.prepend) this.prepend(el); else this.appendChild(el); if (cb) cb(el); return el; };
+    Node.prototype.createDiv = function (o, cb) { return this.createEl("div", o, cb); };
+    Node.prototype.createSpan = function (o, cb) { return this.createEl("span", o, cb); };
+    Node.prototype.createSvg = function (tag, o, cb) {
+      const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      if (o && o.cls) for (const c of [o.cls].flat()) el.classList.add(c);
+      if (o && o.attr) for (const [k, v] of Object.entries(o.attr)) if (v != null) el.setAttribute(k, String(v));
+      this.appendChild(el);
+      if (cb) cb(el);
+      return el;
+    };
+    Node.prototype.empty = function () { while (this.lastChild) this.removeChild(this.lastChild); };
+    Node.prototype.appendText = function (t) { this.appendChild(document.createTextNode(t)); };
+    Node.prototype.detach = function () { if (this.parentNode) this.parentNode.removeChild(this); };
+    Node.prototype.instanceOf = function (T) { return this instanceof T; };
+    Object.defineProperty(Node.prototype, "doc", { get() { return this.ownerDocument || document; } });
+    Object.defineProperty(Node.prototype, "win", { get() { return window; } });
+    Element.prototype.addClass = function (...c) { this.classList.add(...c.flat()); };
+    Element.prototype.removeClass = function (...c) { this.classList.remove(...c.flat()); };
+    Element.prototype.toggleClass = function (c, v) { for (const x of [c].flat()) this.classList.toggle(x, v); };
+    Element.prototype.hasClass = function (c) { return this.classList.contains(c); };
+    Element.prototype.setAttr = function (k, v) { if (v == null) this.removeAttribute(k); else this.setAttribute(k, String(v)); };
+    Element.prototype.getAttr = function (k) { return this.getAttribute(k); };
+    Element.prototype.setText = function (t) { this.textContent = t; };
+    Element.prototype.find = function (s) { return this.querySelector(s); };
+    Element.prototype.findAll = function (s) { return [...this.querySelectorAll(s)]; };
+    HTMLElement.prototype.show = function () { this.style.display = ""; };
+    HTMLElement.prototype.hide = function () { this.style.display = "none"; };
+    HTMLElement.prototype.toggle = function (v) { this.style.display = v ? "" : "none"; };
+  </script>

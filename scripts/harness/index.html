@@ -1,0 +1,181 @@
+<!doctype html>
+<!-- UI harness (README.md): the plugin's REAL render.ts + drag.ts (bundle.js, built by build.mjs)
+     in a Link Library frame built by the real renderLibraryFrame, against Obsidian's app.css and
+     this repo's styles.css. Driven by the *.mjs suites over the DevTools protocol (real mouse). -->
+<meta charset="utf-8" />
+<title>Vault Link Library harness</title>
+<link rel="stylesheet" href="obsidian-app.css" />
+<link rel="stylesheet" id="plugin-css" href="../../styles.css" />
+<style>
+  html, body { height: auto !important; min-height: 0 !important; overflow: visible !important; contain: none !important; position: static !important; display: block !important; }
+  body { margin: 0; padding: 0 0 40px; }
+  .preview-panel { padding: 18px 26px 26px; box-sizing: content-box; }
+  .preview-missing-icon { color: red; font-size: 10px; }
+</style>
+<body class="mod-macos is-focused">
+  <script>
+    const q = new URLSearchParams(location.search);
+    document.body.classList.add(q.get("theme") === "light" ? "theme-light" : "theme-dark");
+    // ?obstheme= loads an Obsidian community theme AFTER the plugin's styles (the worst case) to
+    // prove the plugin's colours do not depend on it. Local copies, not committed (README.md).
+    const OBS = {
+      anuppuccin: "themes/AnuPpuccin/theme.css",
+      minimal: "themes/Minimal/theme.css"
+    };
+    if (OBS[q.get("obstheme")]) {
+      const l = document.createElement("link");
+      l.rel = "stylesheet"; l.href = OBS[q.get("obstheme")]; l.id = "obstheme";
+      l.onload = () => (window.__OBS_LOADED = true);
+      document.head.appendChild(l);
+    } else window.__OBS_LOADED = true;
+    window.__MISSING = new Set();
+    window.__NOTICES = [];
+    window.__LOG = [];
+    const applyInfo = (el, o) => {
+      if (!o) return el;
+      if (typeof o === "string") return (el.className = o), el;
+      if (o.cls) for (const c of Array.isArray(o.cls) ? o.cls : String(o.cls).split(/\s+/)) if (c) el.classList.add(c);
+      if (o.text != null) el.append(o.text);
+      if (o.attr) for (const [k, v] of Object.entries(o.attr)) if (v != null && v !== false) el.setAttribute(k, String(v));
+      for (const k of ["title", "type", "value", "placeholder", "href"]) if (o[k] != null) el[k] = o[k];
+      return el;
+    };
+    window.createEl = (tag, o, cb) => { const el = applyInfo(document.createElement(tag), o); if (cb) cb(el); return el; };
+    window.createDiv = (o, cb) => createEl("div", o, cb);
+    window.createSpan = (o, cb) => createEl("span", o, cb);
+    window.activeDocument = document;
+    window.activeWindow = window;
+    Node.prototype.createEl = function (tag, o, cb) { const el = createEl(tag, o); if (o && o.prepend) this.prepend(el); else this.appendChild(el); if (cb) cb(el); return el; };
+    Node.prototype.createDiv = function (o, cb) { return this.createEl("div", o, cb); };
+    Node.prototype.createSpan = function (o, cb) { return this.createEl("span", o, cb); };
+    Node.prototype.createSvg = function (tag, o, cb) {
+      const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      if (o && o.cls) for (const c of [o.cls].flat()) el.classList.add(c);
+      if (o && o.attr) for (const [k, v] of Object.entries(o.attr)) if (v != null) el.setAttribute(k, String(v));
+      this.appendChild(el);
+      if (cb) cb(el);
+      return el;
+    };
+    Node.prototype.empty = function () { while (this.lastChild) this.removeChild(this.lastChild); };
+    Node.prototype.appendText = function (t) { this.appendChild(document.createTextNode(t)); };
+    Node.prototype.detach = function () { if (this.parentNode) this.parentNode.removeChild(this); };
+    Node.prototype.instanceOf = function (T) { return this instanceof T; };
+    Object.defineProperty(Node.prototype, "doc", { get() { return this.ownerDocument || document; } });
+    Object.defineProperty(Node.prototype, "win", { get() { return window; } });
+    Element.prototype.addClass = function (...c) { this.classList.add(...c.flat()); };
+    Element.prototype.removeClass = function (...c) { this.classList.remove(...c.flat()); };
+    Element.prototype.toggleClass = function (c, v) { for (const x of [c].flat()) this.classList.toggle(x, v); };
+    Element.prototype.hasClass = function (c) { return this.classList.contains(c); };
+    Element.prototype.setAttr = function (k, v) { if (v == null) this.removeAttribute(k); else this.setAttribute(k, String(v)); };
+    Element.prototype.getAttr = function (k) { return this.getAttribute(k); };
+    Element.prototype.setText = function (t) { this.textContent = t; };
+    Element.prototype.find = function (s) { return this.querySelector(s); };
+    Element.prototype.findAll = function (s) { return [...this.querySelectorAll(s)]; };
+    HTMLElement.prototype.show = function () { this.style.display = ""; };
+    HTMLElement.prototype.hide = function () { this.style.display = "none"; };
+    HTMLElement.prototype.toggle = function (v) { this.style.display = v ? "" : "none"; };
+  </script>
+  <script src="icons.js"></script>
+  <script src="bundle.js"></script>
+  <script>
+    const L = (n, extra = {}) => ({ url: `https://example${n}.com/`, label: `Link ${n}`, ...extra });
+    const BOXES = [
+      { title: "Design Resource", links: [L(1), L(2)] },
+      { title: "Github Repo", tags: ["Repositories"], subgroups: ["Tools"], links: [L(3, { status: "done" }), L(4, { status: "extracted" }), L(5, { subgroup: "Tools" }), L(6)] },
+      { title: "Coding Tools", tags: ["Tool", "IDE"], links: [L(7)] },
+      { title: "TripCrew", links: [] }
+    ];
+    const STANDALONE = { title: "Reference", tags: ["test"], links: [L(8), L(9)] };
+    const hue = (t) => [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+    const skinValue = q.get("skin") ?? "scifi"; // no ?skin= keeps the old default for the older checks
+    const skin = skinValue === "default" ? [] : [`vll-skin-${skinValue}`];
+    window.__REJECT = false;
+    window.__STATE = new Map(); // like main.ts collapsedState
+    window.open = () => null;
+
+    window.__AUTO_STORE = new Map(); // like main.ts autoOpen: block key -> open chain
+    function makeDeps(config, key, defaultCollapsed, crossBox) {
+      const log = (s) => window.__LOG.push(s);
+      const [blockKey, idx] = key.startsWith("lib:") ? ["lib", Number(key.slice(4))] : ["single", 0];
+      return {
+        getCache: () => undefined, setCache() {}, tagHue: hue,
+        onAdd() {}, onBulkAdd() {}, onDirectPaste: async () => ({ added: 0, skipped: 0 }),
+        onRename() {}, onRenameLink() {}, onToggleStatus() {}, rowGroup: new Set(),
+        getGroupTags: (sg) => vll.getGroupTags(config, sg), onEditGroupTags() {}, onEdit() {},
+        onMoveLinks: async (ix, sg, before) => (log(`move ${ix.join(",")} -> ${sg ?? "(box)"} before ${before}`), true),
+        crossBox,
+        // mirrors main.ts: in auto mode a box is folded unless its block's stored chain names it
+        getCollapsed: () => (window.__AUTO === true ? window.__AUTO_STORE.get(blockKey)?.box !== idx : window.__STATE.get(key) ?? defaultCollapsed),
+        setCollapsed: (on) => (window.__SETS = (window.__SETS ?? 0) + 1, window.__STATE.set(key, on)),
+        // Auto collapse (Part 3): window.__AUTO turns the mode on, like main.ts's setting
+        autoCollapse: () => window.__AUTO === true,
+        autoOpenMiniGroup: () => { const c = window.__AUTO_STORE.get(blockKey); return c && c.box === idx ? c.miniGroup : null; },
+        canLiveWebview: () => false, showStatus: () => true,
+        onCreateSubgroup: async () => true, onRenameSubgroup: async () => true,
+        onRequestDeleteSubgroup() {}, onRequestBulkDelete() {},
+        onReorderSubgroups: async (order) => (log(`reorder-groups ${order.join(" | ")}`), true),
+        onRemoveBox() {}
+      };
+    }
+
+    // The library frame exactly as main.ts renderContainerBlock builds it (minus the write path).
+    window.__render = () => {
+      document.querySelectorAll(".preview-panel").forEach((p) => p.remove());
+      window.__LOG.length = 0;
+      const host = document.body.createDiv({ cls: "preview-panel" }).createDiv({ cls: "markdown-rendered" });
+      host.style.width = window.__W ?? "1100px";
+      const boxes = window.__BOXES ?? BOXES; // Review Focus re-renders: [] = an empty library
+      const sk = window.__SKIN ?? skin;
+      const el = host.createDiv({ cls: ["block-language-link-library", "vll-root", ...sk] });
+      const handles = (window.__handles = []);
+      // the real frame code (render.ts renderLibraryFrame), as main.ts renderContainerBlock calls it
+      const { body } = vll.renderLibraryFrame(el, { title: "Link Library", boxes }, {
+        onExpandAll: () => handles.forEach((h) => h.setCollapsed(false)),
+        onCollapseAll: () => handles.forEach((h) => h.setCollapsed(true)),
+        onCreateBox: async () => true,
+        onOpenSettings: () => window.__LOG.push("open-settings")
+      });
+      boxes.forEach((b, i) => {
+        const config = vll.parseFence(JSON.stringify(b)).box;
+        // window.__BOXSKIN = { <index>: "<skin>" } gives one box its own skin, as a fence's box `skin` key does
+        const own = window.__BOXSKIN?.[i];
+        const boxSk = own === undefined ? sk : own === "default" ? [] : [`vll-skin-${own}`];
+        const boxHost = body.createDiv({ cls: ["vll-lib-box", ...boxSk] });
+        const crossBox = {
+          boxIndex: i,
+          containerBody: body,
+          onMoveAcross: async (from, toBox, g, before) => (window.__LOG.push(`across ${from.join(",")} -> box ${toBox} ${g ?? "(box)"} before ${before}`), true),
+          // as main.ts: a reorder forgets the open chain (the dragged box folded on lift)
+          onReorderBoxes: async (order) => (window.__AUTO_STORE.delete("lib"), window.__LOG.push(`reorder-boxes ${order.join(",")}`), !window.__REJECT)
+        };
+        handles.push(vll.renderLibrary(boxHost, config, makeDeps(config, `lib:${i}`, true, crossBox)));
+      });
+      // A standalone box (no crossBox), below the library.
+      const sHost = document.body.createDiv({ cls: "preview-panel" }).createDiv({ cls: "markdown-rendered" });
+      sHost.style.width = "1100px";
+      const sEl = sHost.createDiv({ cls: ["block-language-link-library", "vll-root", "standalone", ...skin] });
+      const sConfig = vll.parseFence(JSON.stringify(STANDALONE)).box;
+      const sHandle = (window.__sHandle = vll.renderLibrary(sEl, sConfig, makeDeps(sConfig, "single:0", true, undefined)));
+      // Auto collapse wiring exactly as main.ts does it: one wireAutoCollapse per block, the open
+      // chain kept in a store that getCollapsed / autoOpenMiniGroup read on the next render.
+      (window.__autoWires ?? []).forEach((w) => w.dispose());
+      window.__autoWires = [];
+      if (!window.__NO_CONTROLLER && vll.wireAutoCollapse) { // __NO_CONTROLLER: renderer-only checks
+        const hosts = [...body.querySelectorAll(":scope > .vll-lib-box")];
+        window.__libWire = vll.wireAutoCollapse({
+          root: el, store: window.__AUTO_STORE, key: () => "lib", on: window.__AUTO === true,
+          boxes: () => handles.map((h, i) => ({ el: hosts[i], handle: h, saved: () => window.__STATE.get(`lib:${i}`) ?? true }))
+        });
+        window.__sWire = vll.wireAutoCollapse({
+          root: sEl, store: window.__AUTO_STORE, key: () => "single", on: window.__AUTO === true,
+          boxes: () => [{ el: sEl, handle: sHandle, saved: () => window.__STATE.get("single:0") ?? true }]
+        });
+        window.__autoWires.push(window.__libWire, window.__sWire);
+      }
+    };
+    window.__q = (s) => document.querySelector(s);
+    window.__at = (s, fx = 0.5, fy = 0.5) => { const r = __q(s).getBoundingClientRect(); return { x: r.left + r.width * fx, y: r.top + r.height * fy }; };
+    window.__titles = () => [...document.querySelectorAll(".vll-lib-body > .vll-lib-box")].map((b) => b.querySelector(".vll-title").textContent);
+    window.__render();
+  </script>
+</body>

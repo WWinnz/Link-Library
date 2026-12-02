@@ -1,0 +1,2492 @@
+/*
+Vault Link Library — styles. All classes are vll-* scoped. Colours come from the plugin's own
+tokens, never from the Obsidian theme, so a theme looks the same in every vault:
+  - per-theme tokens: one block per theme and mode (Classic on `.vll-root` and
+    `body.theme-dark .vll-root`; every other theme on `.vll-root.vll-skin-<value>` and
+    `body.theme-dark .vll-root.vll-skin-<value>`), each defining the whole set;
+  - fixed tokens (learning status, danger / success / warning): only on Classic's two blocks,
+    the same in every theme.
+Colour token values may only be #rrggbb, rgb()/rgba(), an RGB triple, var(--vll-…) or
+color-mix(in srgb, A p%, B): scripts/selfcheck.mjs reads them back and holds every theme to
+4.5:1 contrast. Modals keep Obsidian's look: their rules sit between the "Modals" markers below,
+where `.vll-modal` maps the same token names to Obsidian's variables.
+*/
+
+/* ===== Classic, Light (today's look under AnuPpuccin Latte, frozen) + the fixed tokens ===== */
+.vll-root {
+  --vll-bg-frame: #e6e9ef;
+  --vll-bg-box: #e6e9ef;
+  --vll-bg-mg: color-mix(in srgb, var(--vll-accent) 6%, var(--vll-bg-card));
+  --vll-bg-card: #eff1f5;
+  --vll-bg-hover: rgba(76, 79, 105, 0.075);
+  --vll-bg-selected: color-mix(in srgb, var(--vll-accent) 11%, transparent);
+  --vll-bg-selected-hover: color-mix(in srgb, var(--vll-accent) 15%, transparent);
+  /* Chevron chips and the CREATE … bars: today they show Obsidian's button grey under
+     AnuPpuccin (its button rule won over the plugin's), so Classic keeps that grey. */
+  --vll-bg-chip: #ccd0da;
+  --vll-border: #bcc0cc;
+  --vll-border-mg: color-mix(in srgb, var(--vll-accent) 30%, var(--vll-line));
+  --vll-line: #bcc0cc;
+  --vll-border-strong: #acb0be;
+  --vll-text: #4c4f69;
+  --vll-text-head: #4c4f69;
+  --vll-text-muted: #56596f; /* was #7c7f93 (3.3:1 on the box): 4.5:1 even on a picked, hovered row */
+  --vll-text-faint: #6c6f85;
+  /* Fills and edges use --vll-accent; text in the accent colour uses --vll-accent-text. */
+  --vll-accent: #9873f7;
+  --vll-accent-text: #6a3ad8; /* was #8a5cf5 (3.5:1): 4.5:1 on a hovered CREATE bar too */
+  --vll-accent-soft: color-mix(in srgb, var(--vll-accent) 6%, transparent);
+  --vll-on-accent: #1e1e2e; /* was #eff1f5 (3.0:1 on the accent): dark words read at 4.8:1 */
+  --vll-shadow-box: none;
+  --vll-shadow-mg: none;
+  --vll-shadow-float: 0px 1.8px 7.3px rgba(220, 224, 232, 0.071), 0px 6.3px 24.7px rgba(220, 224, 232, 0.112),
+    0px 30px 90px rgba(220, 224, 232, 0.2);
+  --vll-radius-frame: 8px;
+  --vll-radius-box: 8px;
+  --vll-radius-mg: 10px;
+  --vll-border-w: 1px;
+  --vll-font-title: initial; /* no font of its own: titles inherit theirs (not `inherit`, which would take a library theme's token) */
+  --vll-title-weight: 600;
+
+  /* Fixed: learning status (AnuPpuccin's colours) and danger / success / warning. */
+  --vll-st-blue: 42, 110, 245;
+  --vll-st-yellow: 228, 147, 32;
+  --vll-st-green: 64, 160, 43;
+  --vll-st-base: #eff1f5;
+  --vll-st-words-in-progress: #1d4fc4;
+  --vll-st-words-extracted: #8a5300;
+  --vll-st-words-done: #2b6e1d;
+  --vll-st-words-archived: #5c5f77;
+  --vll-st-archived-border: #acb0be;
+  --vll-st-archived-fill: #e6e9ef;
+  --vll-st-archived-dot: #9ca0b0;
+  --vll-danger: #c00c33; /* was #d20f39 (4.46:1 on the box) */
+  --vll-success: #40a02b;
+  --vll-success-text: #2b6e1d; /* success as words: the Done pill's words, 4.5:1 on every surface */
+  --vll-live-bg: #1f7a45; /* LIVE PREVIEW button; white read 3.5:1 on the old #2e9d5b */
+  --vll-live-stop-bg: #c00c33; /* STOP LIVE PREVIEW */
+  --vll-live-text: #ffffff;
+  --vll-warning: #fe640b;
+
+  /* Theme switches: decoration that reaches deep into a box (rows, tags, pills, bars, Mini-Group
+     names). Their defaults sit here, on every root, so a box with its own theme resets whatever
+     its library's theme switched on; a theme turns one on in its Light block (both modes). */
+  --vll-row-rule: none;
+  --vll-mg-tab-bg: transparent;
+  --vll-mg-tab-spread: 0px;
+  --vll-tag-fill-mix: 100%;
+  --vll-tag-ink-mix: 100%;
+  --vll-tag-ring: 0px;
+  --vll-edge-style: dashed;
+  --vll-pill-edge: color-mix(in srgb, var(--vll-accent) 45%, transparent);
+  --vll-bar-edge: color-mix(in srgb, var(--vll-accent) 40%, transparent);
+
+  /* Adapt to the block's OWN width (pane / split / mobile), not the viewport. */
+  container-type: inline-size;
+}
+
+/* ===== Classic, Dark (AnuPpuccin's default dark flavour, frozen) + the fixed tokens ===== */
+body.theme-dark .vll-root {
+  --vll-bg-frame: #181825;
+  --vll-bg-box: #181825;
+  --vll-bg-mg: color-mix(in srgb, var(--vll-accent) 6%, var(--vll-bg-card));
+  --vll-bg-card: #1e1e2e;
+  --vll-bg-hover: rgba(198, 208, 245, 0.075);
+  --vll-bg-selected: color-mix(in srgb, var(--vll-accent) 11%, transparent);
+  --vll-bg-selected-hover: color-mix(in srgb, var(--vll-accent) 15%, transparent);
+  --vll-bg-chip: #313244;
+  --vll-border: #313244;
+  --vll-border-mg: color-mix(in srgb, var(--vll-accent) 30%, var(--vll-line));
+  --vll-line: #313244;
+  --vll-border-strong: #43465a;
+  --vll-text: #c6d0f5;
+  --vll-text-head: #c6d0f5;
+  --vll-text-muted: #9ba2c0; /* was #8e95b3: 4.3:1 on a hovered row in a Mini-Group */
+  --vll-text-faint: #a1a8c9;
+  --vll-accent: #9065f6; /* was #8a5cf5: tuned so text on an accent fill reaches 4.5:1 */
+  --vll-accent-text: #a68af9;
+  --vll-accent-soft: color-mix(in srgb, var(--vll-accent) 6%, transparent);
+  --vll-on-accent: #11111b; /* was #1e1e2e: 4.8:1 on the accent */
+  --vll-shadow-box: none;
+  --vll-shadow-mg: none;
+  --vll-shadow-float: 0px 1.8px 7.3px rgba(17, 17, 27, 0.071), 0px 6.3px 24.7px rgba(17, 17, 27, 0.112),
+    0px 30px 90px rgba(17, 17, 27, 0.2);
+  --vll-radius-frame: 8px;
+  --vll-radius-box: 8px;
+  --vll-radius-mg: 10px;
+  --vll-border-w: 1px;
+  --vll-font-title: initial; /* no font of its own: titles inherit theirs (not `inherit`, which would take a library theme's token) */
+  --vll-title-weight: 600;
+
+  --vll-st-blue: 135, 176, 249;
+  --vll-st-yellow: 249, 226, 175;
+  --vll-st-green: 166, 227, 161;
+  --vll-st-base: #1e1e2e;
+  --vll-st-words-in-progress: color-mix(in srgb, rgb(135, 176, 249) 62%, #c6d0f5);
+  --vll-st-words-extracted: color-mix(in srgb, rgb(249, 226, 175) 62%, #c6d0f5);
+  --vll-st-words-done: color-mix(in srgb, rgb(166, 227, 161) 62%, #c6d0f5);
+  --vll-st-words-archived: #a5adce;
+  --vll-st-archived-border: #585b70;
+  --vll-st-archived-fill: #292c3c;
+  --vll-st-archived-dot: #737994;
+  --vll-danger: #f38ba8;
+  --vll-success: #a6e3a1;
+  --vll-success-text: #a6e3a1;
+  --vll-live-bg: #1f7a45;
+  --vll-live-stop-bg: #c00c33; /* the Dark danger colour read 2.3:1 under white words */
+  --vll-live-text: #ffffff;
+  --vll-warning: #fab387;
+}
+
+.vll-block {
+  background: var(--vll-bg-box);
+  color: var(--vll-text);
+  border: var(--vll-border-w) solid var(--vll-border);
+  border-radius: var(--vll-radius-box);
+  box-shadow: var(--vll-shadow-box);
+  padding: 12px 14px;
+}
+
+/* --- header --- */
+.vll-head {
+  display: flex;
+  /* Too narrow for one line: the actions on the right drop to a second row, instead of the
+     title and pills being squeezed until they break. */
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  row-gap: 8px;
+  cursor: pointer; /* a click on the header folds / unfolds the box, like a Mini-Group header */
+  padding-bottom: 10px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--vll-line);
+}
+.vll-title {
+  font-family: var(--vll-font-title);
+  font-weight: var(--vll-title-weight);
+  font-size: var(--font-ui-large);
+  color: var(--vll-text-head);
+  /* Optical nudge: the header centres the title's line, but the tails of p, y, g hang under
+     it, so a mixed-case title reads lower than the count and dots beside it. One pixel up
+     balances that (an all-capitals title sits a touch high instead). */
+  position: relative;
+  top: -1px;
+}
+.vll-title--editable {
+  cursor: text;
+  border-radius: 4px;
+  padding: 0 3px;
+  margin: 0 -3px;
+}
+.vll-title--editable:hover {
+  background: var(--vll-bg-hover);
+}
+.vll-root .vll-title-input {
+  font-weight: 600;
+  font-size: inherit;
+  font-family: inherit;
+  color: var(--vll-text);
+  background: var(--vll-bg-card);
+  border: 1px solid var(--vll-accent);
+  border-radius: 4px;
+  padding: 0 4px;
+  min-width: 140px;
+}
+.vll-count {
+  /* How many links: a bare number beside the title. Plain muted text, not a pill — it isn't clickable. */
+  flex: none;
+  color: var(--vll-text-muted);
+  font-size: var(--font-ui-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  padding: 0 2px;
+}
+
+/* Learning status switched off in settings: the pill on each link and the dots on the headers
+   are hidden — and that is all. Nothing is removed from the note; switching it back on shows
+   every status as it was. */
+.vll-status-off .vll-status,
+.vll-status-off .vll-status-dots {
+  display: none;
+}
+
+/* --- status colours: one token per status, shared by the row pill and the header dot --- */
+.vll-status--in-progress,
+.vll-dot--in-progress {
+  --vll-st: var(--vll-st-blue);
+  --vll-st-words: var(--vll-st-words-in-progress);
+}
+.vll-status--extracted,
+.vll-dot--extracted {
+  --vll-st: var(--vll-st-yellow);
+  --vll-st-words: var(--vll-st-words-extracted);
+}
+.vll-status--done,
+.vll-dot--done {
+  --vll-st: var(--vll-st-green);
+  --vll-st-words: var(--vll-st-words-done);
+}
+
+/* Status dots on a box / Mini-Group header: a coloured dot and how many links carry that
+   status. All four are in the DOM; `is-zero` hides the ones not in use. */
+.vll-status-dots {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+/* Nothing in use: the wrapper would still cost a flex gap in the header. */
+.vll-status-dots:not(:has(.vll-dot:not(.is-zero))) {
+  display: none;
+}
+/* Vertical alignment of a dot and its number is tied to the number's TEXT BASELINE, not to the
+   middle of a box. A browser rounds a line of text to whole screen pixels, and how it rounds
+   changes with the app zoom — centring the dot in the line's box left it up to 2 screen pixels
+   below its digits at some zoom levels (0.91x) and above them at others (2x). On the baseline
+   the dot follows the digits wherever they land. `line-height: 1` for the same reason: extra
+   leading above and below the digits is not split evenly once rounded. */
+.vll-dot {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  line-height: 1;
+  color: var(--vll-text-muted);
+  font-size: var(--font-ui-small);
+  font-variant-numeric: tabular-nums;
+}
+.vll-dot.is-zero {
+  display: none;
+}
+/* The dot is an SVG circle (built in render.ts), not a CSS box rounded with border-radius.
+   At app zoom levels where a small box doesn't land on whole pixels (0.9x, 1.1x, 1.2x, 1.44x)
+   the browser snaps its width and height separately — 9x8 pixels, say — and the "circle" is
+   visibly not round, differently for each dot. SVG shapes are drawn as geometry, so the
+   circle stays round at every zoom. The SVG holds an 8px disc in a 10px box (r=4 of 10 units).
+   Sized and placed in em against the number's baseline: 0.77em tall (10px at 13px text) with
+   its bottom 0.03em under the baseline puts the disc's centre at the middle of the digits. */
+.vll-dot-mark {
+  flex: none;
+  width: 0.77em;
+  height: 0.77em;
+  position: relative;
+  top: 0.03em;
+  color: rgb(var(--vll-st));
+}
+.vll-dot--archived .vll-dot-mark {
+  color: var(--vll-st-archived-dot);
+}
+/* A status this version doesn't know: a dashed ring (see render.ts), like its dashed row pill. */
+.vll-dot--unknown .vll-dot-mark {
+  color: var(--vll-text-muted);
+}
+
+/* Right side of a box / Mini-Group header: the two text pills, then the icon buttons. */
+.vll-head-actions {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+/* The box header has no side padding but its rows have 9px: this puts the header's last
+   three icons exactly above each row's copy / edit / delete. */
+.vll-head > .vll-head-actions {
+  padding-right: 9px;
+}
+.vll-icon-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+}
+/* Icon-only action button (header icons, and the three at the end of every row). `.vll-root`
+   in the selector outranks Obsidian's own `button` styling without needing !important. */
+.vll-root .vll-icon-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  cursor: pointer;
+  color: var(--vll-text-muted);
+  background: transparent;
+  box-shadow: none;
+  border-radius: 6px;
+}
+.vll-icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+.vll-root .vll-icon-btn:hover {
+  color: var(--vll-text);
+  background: var(--vll-bg-hover);
+}
+.vll-root .vll-icon-btn--danger:hover {
+  color: var(--vll-danger);
+  background: color-mix(in srgb, var(--vll-danger) 14%, transparent);
+}
+.vll-root .vll-icon-btn:focus-visible {
+  outline: 2px solid var(--vll-accent);
+  outline-offset: 1px;
+}
+/* Nothing to act on (e.g. Copy with no links): stays in place so the columns hold, but dimmed. */
+.vll-root .vll-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+  color: var(--vll-text-muted);
+  background: transparent;
+}
+
+/* --- whole-block minimize --- */
+.vll-root .vll-head-chev {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  background: var(--vll-bg-chip);
+  box-shadow: none;
+  border-radius: 6px;
+  /* A chip in --vll-bg-chip with the text colour: what the chevron has always looked like
+     under AnuPpuccin (Obsidian's button style used to override the accent tint meant here). */
+  color: var(--vll-text);
+  cursor: pointer;
+}
+.vll-root .vll-head-chev:hover {
+  color: var(--vll-text);
+  background: color-mix(in srgb, var(--vll-accent) 24%, var(--vll-bg-card));
+}
+.vll-head-chev svg {
+  width: 19px;
+  height: 19px;
+  transition: transform 0.15s ease;
+}
+/* Child combinators on purpose: a Link Library's outer frame is a .vll-block too and is never
+   collapsed, so a descendant selector would turn the chevron of every box inside it, even a
+   collapsed one. */
+.vll-block:not(.vll-collapsed) > .vll-head > .vll-head-chev svg {
+  transform: rotate(90deg);
+}
+.vll-collapsed .vll-rows {
+  display: none;
+}
+/* A fold in motion (autoCollapse.ts animateFold sets the height and the duration): the rows of a
+   box or the body of a Mini-Group, clipped while their height eases with the drag gap's curve. */
+.vll-folding {
+  overflow: hidden;
+  transition-property: height;
+  transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.vll-collapsed .vll-head {
+  border-bottom-width: 0; /* a width, not `none`, so Auto collapse can ease it */
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+/* Auto collapse folds the header's spacing with the rows, so nothing snaps when a fold ends (the
+   class flips at the start of an auto fold; the rows stay shown while `.vll-folding` runs). */
+.vll-auto .vll-head {
+  transition-property: padding-bottom, margin-bottom, border-bottom-width;
+  transition-duration: 170ms;
+  transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.vll-collapsed .vll-rows.vll-folding {
+  display: block;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vll-auto .vll-head {
+    transition: none;
+  }
+}
+/* A collapsed box keeps its whole header: Add Link, Paste Link, copy, tags and remove
+   all still work. Expand all / Collapse all have no rows to act on, so render.ts disables
+   them — they show dimmed (the :disabled rule of .vll-icon-btn) rather than leaving a gap. */
+
+/* The drag grip eases in when it swaps with the chevron on row hover. */
+@keyframes vll-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.vll-handle {
+  animation: vll-pop-in 0.14s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vll-handle {
+    animation: none;
+  }
+}
+.vll-handle {
+  display: inline-flex;
+  flex: none;
+  color: var(--vll-text-muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.vll-handle:active {
+  cursor: grabbing;
+}
+.vll-handle svg {
+  width: 17px;
+  height: 17px;
+}
+/* --- drag and drop (src/drag.ts) ---
+   The dragged link / Mini-Group lifts into a card that follows the pointer; where it would
+   land is an open gap in the list. */
+/* The item itself while its card is up: out of the way, still in its old place. */
+.vll-drag-src {
+  display: none !important;
+}
+/* The gap. Its height and margins are set (and animated) by drag.ts. */
+.vll-drag-gap {
+  height: 0;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--vll-accent) 9%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--vll-accent) 55%, transparent);
+}
+/* A gap that is closing: just space, no outline — only the live gap shows. */
+.vll-drag-gap.is-dying {
+  background: none;
+  box-shadow: none;
+}
+/* A Mini-Group's gap sits among the Mini-Group cards: same corners as a card. */
+.vll-rows > .vll-drag-gap {
+  border-radius: 10px;
+}
+/* The header being aimed at: the link goes into this box / Mini-Group. (Three classes, so it
+   wins over the header's own :hover background — the pointer is on it at that moment.) */
+.vll-root .vll-drag-live .vll-drop-on {
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--vll-accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vll-accent) 60%, transparent);
+}
+/* While a card is up, the rows it passes over do not react as if they were pointed at. */
+.vll-drag-live .vll-row:hover {
+  background: none;
+}
+.vll-drag-live .vll-row:hover > .vll-row-head .vll-row-grip {
+  display: none;
+}
+.vll-drag-live .vll-row:hover > .vll-row-head .vll-chev {
+  display: inline-flex;
+}
+/* The lifted card. On <body>, with the block's own vll- classes so the skin still applies;
+   its width, padding and text settings are copied from the item by drag.ts. */
+.vll-drag-float {
+  --vll-float-bg: color-mix(in srgb, var(--vll-accent) 10%, var(--vll-bg-card));
+  --vll-float-ring: color-mix(in srgb, var(--vll-accent) 45%, var(--vll-line));
+  /* Several links carried at once: the edges of the cards "under" the top one. None for one link. */
+  --vll-float-stack: 0 0 0 0 transparent;
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: var(--layer-tooltip);
+  box-sizing: border-box;
+  pointer-events: none;
+  border-radius: 8px;
+  background: var(--vll-float-bg);
+  box-shadow: 0 0 0 1px var(--vll-float-ring), var(--vll-float-stack);
+  transition: scale 0.14s ease, box-shadow 0.14s ease;
+  will-change: translate;
+}
+.vll-drag-float.is-up {
+  scale: 1.02;
+  box-shadow:
+    0 0 0 1px var(--vll-float-ring),
+    var(--vll-float-stack),
+    0 14px 36px rgb(0 0 0 / 0.32);
+}
+.vll-drag-float.is-stack {
+  --vll-float-stack:
+    5px 5px 0 -1px var(--vll-float-bg), 5px 5px 0 0 var(--vll-float-ring), 10px 10px 0 -1px var(--vll-float-bg),
+    10px 10px 0 0 var(--vll-float-ring);
+}
+/* How many links the card carries. */
+.vll-drag-count {
+  position: absolute;
+  top: -9px;
+  left: -9px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--vll-accent);
+  color: var(--vll-on-accent);
+  font-size: var(--font-ui-smaller);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+/* The copy keeps the item's layout, so its text does not shift as it lifts — the buttons are
+   only made invisible, and the grip (shown on the hovered row) stays where the hand is. */
+.vll-drag-float .vll-trail,
+.vll-drag-float .vll-head-actions {
+  visibility: hidden;
+}
+.vll-drag-float .vll-lead .vll-chev {
+  display: none;
+}
+/* A favicon that had not loaded when the row was lifted: its place stays, empty. */
+.vll-drag-float .vll-drag-noimg {
+  visibility: hidden;
+}
+.vll-drag-float .vll-lead .vll-row-grip {
+  display: inline-flex;
+  animation: none;
+}
+.vll-grabbing,
+.vll-grabbing * {
+  cursor: grabbing !important;
+}
+/* A page embedded in an open row would swallow the pointer while a card passes over it. */
+.vll-drag-live webview,
+.vll-drag-live iframe {
+  pointer-events: none;
+}
+/* An empty list of a box's own links has no height to aim at: it gets a strip ONLY while a
+   link's card is up (a permanent one read as a dead gap between the header and the first
+   Mini-Group). It opens and closes on the gaps' timing, so the rows below do not jump. */
+.vll-ungrouped {
+  min-height: 0;
+  border-radius: 6px;
+  transition: min-height 0.17s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.vll-rows.vll-drag-links > .vll-ungrouped,
+.vll-lib-body.vll-drag-links .vll-rows > .vll-ungrouped {
+  min-height: 14px;
+}
+/* The "no links yet" line gives way to the gap. */
+.vll-subgroup-body:has(> .vll-drag-gap:not(.is-dying)) > .vll-subgroup-empty {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vll-drag-float,
+  .vll-ungrouped {
+    transition: none;
+  }
+}
+
+/* Fixed-width lead slot: the chevron, and the drag grip that swaps in on hover — pinning
+   its width keeps the favicon/title from jumping when they swap. */
+.vll-lead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 26px;
+}
+/* The row's three action icons (copy / edit / delete) — same gap as a header's icon group,
+   so they line up in columns. */
+.vll-trail {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.vll-empty {
+  color: var(--vll-text-muted);
+  font-size: var(--font-ui-small);
+  padding: 8px 2px;
+}
+.vll-error {
+  color: var(--vll-danger);
+  background: var(--vll-bg-box);
+  border: 1px solid var(--vll-danger);
+  border-radius: var(--vll-radius-box);
+  padding: 10px 12px;
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+}
+
+/* --- a link row --- */
+.vll-row {
+  border-radius: 6px;
+  border-bottom: var(--vll-row-rule); /* theme switch: Cozy's ruled lines */
+  transition: background 0.12s ease;
+}
+/* content-visibility only in READING view: it makes a long library paint cheaply
+   there. In Live Preview (CM6) the same rule can leave rows skipped/blank until a
+   scroll re-evaluates them (the editor manages its own viewport), so it is scoped
+   out of the editor. `auto` remembers each element's real size once painted. */
+.markdown-reading-view .vll-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 50px;
+}
+.markdown-reading-view .vll-lib-box {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 70px;
+}
+.vll-row:hover {
+  background: var(--vll-bg-hover);
+}
+.vll-row-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  cursor: pointer;
+  /* The whole row head is a drag handle (src/drag.ts): dragging it must not select its text.
+     The rename field inside it stays a normal text field. */
+  user-select: none;
+  -webkit-user-select: none;
+}
+.vll-row-head input,
+.vll-subgroup-head input {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.vll-chev {
+  display: inline-flex;
+  color: var(--vll-text-muted);
+  transition: transform 0.15s ease;
+  flex: none;
+}
+.vll-chev svg {
+  width: 18px;
+  height: 18px;
+}
+.vll-row.vll-open .vll-chev {
+  transform: rotate(90deg);
+}
+/* View mode: the drag grip takes the chevron's slot only while the row is hovered. */
+.vll-lead .vll-row-grip {
+  display: none;
+}
+.vll-row:hover > .vll-row-head .vll-row-grip {
+  display: inline-flex;
+}
+.vll-row:hover > .vll-row-head .vll-chev {
+  display: none;
+}
+
+/* --- Hover preview card (lives on <body>; render.ts gives it its row's vll-root and theme
+   classes, so the theme's tokens reach it) --- */
+.vll-hover-card {
+  position: fixed;
+  z-index: var(--layer-tooltip);
+  width: 360px;
+  padding: 8px;
+  pointer-events: none; /* never steals hover/clicks from the rows beneath */
+  background: var(--vll-bg-card);
+  border: 1px solid var(--vll-line);
+  border-radius: 12px;
+  box-shadow: var(--vll-shadow-float);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(4px);
+  transition: opacity 0.14s ease, transform 0.14s ease, visibility 0.14s;
+}
+.vll-hover-card.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+.vll-hover-img {
+  aspect-ratio: 16 / 9;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--vll-bg-box);
+}
+.vll-hover-img img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.vll-hover-img--loading {
+  animation: vll-hover-pulse 1.1s ease-in-out infinite alternate;
+}
+@keyframes vll-hover-pulse {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.vll-hover-title,
+.vll-hover-desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.vll-hover-title {
+  font-weight: 600;
+  font-size: var(--font-ui-small);
+  color: var(--vll-text);
+  padding: 0 2px;
+}
+.vll-hover-desc,
+.vll-hover-msg {
+  margin-top: 3px;
+  padding: 0 2px;
+  font-size: var(--font-ui-smaller);
+  color: var(--vll-text-muted);
+}
+.vll-hover-host {
+  margin-top: 5px;
+  padding: 0 2px;
+  font-size: var(--font-ui-smaller);
+  font-family: var(--font-monospace);
+  color: var(--vll-text-muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vll-hover-card,
+  .vll-hover-img--loading {
+    transition: none;
+    animation: none;
+  }
+}
+.vll-favicon {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  flex: none;
+  object-fit: cover;
+}
+/* coloured letter badge shown when no favicon loads */
+.vll-favicon--letter {
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--vll-on-accent);
+  background: var(--vll-accent);
+}
+/* Learning-status pill between the host and the row's action icons: icon on the left, then the
+   status name. One width for every status so the column lines up. Colour comes from --vll-st
+   (set per status near the top). !important on the surface: Obsidian restyles a <button>'s
+   background on hover. */
+.vll-status {
+  flex: none;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 8.8em; /* fits the icon + "In progress" */
+  height: var(--vll-pill-h);
+  margin: 0 6px 0 10px;
+  padding: 0 11px;
+  font-size: var(--font-ui-small);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  border-radius: 999px;
+  /* The fill sits on a fixed base and the words have their own fixed colour, so a pill looks
+     the same on every theme's surface (Light words are a deeper shade: 4.5:1). */
+  border: 1px solid rgba(var(--vll-st), 0.5) !important;
+  background: linear-gradient(rgba(var(--vll-st), 0.14), rgba(var(--vll-st), 0.14)), var(--vll-st-base) !important;
+  color: var(--vll-st-words) !important;
+  box-shadow: none !important;
+  cursor: pointer;
+  transition: filter 120ms ease;
+}
+.vll-status-icon {
+  display: inline-flex;
+  flex: none;
+}
+.vll-status-icon svg {
+  width: 14px;
+  height: 14px;
+}
+.vll-status:hover {
+  filter: brightness(1.15);
+}
+/* Archived is the "set aside" state: neutral grey rather than a colour. */
+.vll-status--archived {
+  border-color: var(--vll-st-archived-border) !important;
+  background: var(--vll-st-archived-fill) !important;
+  color: var(--vll-st-words-archived) !important;
+}
+.vll-status:focus-visible {
+  outline: 2px solid var(--vll-accent);
+  outline-offset: 1px;
+}
+/* Obsidian's native "Edit this block" flair on our blocks, hidden by main.ts (hideEditBlockButton).
+   !important because Obsidian shows the flair with its own hover rule. */
+.vll-native-edit-hidden {
+  display: none !important;
+}
+/* A status this plugin version doesn't know: a dashed pill, and not a toggle (click only explains). */
+.vll-status--unknown {
+  border: 1px dashed var(--vll-text-muted) !important;
+  background: transparent !important;
+  color: var(--vll-text-muted) !important;
+  cursor: help;
+}
+
+.vll-row-title {
+  /* Shrink-to-text so empty space beside it is NOT part of the label (click there = expand row).
+     Short of room, the title is what gets cut (ellipsis) — the domain never is — but it keeps
+     a few characters rather than vanishing. */
+  flex: 0 1 auto;
+  min-width: 8ch;
+  font-size: var(--font-ui-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vll-row-spacer {
+  flex: 1 1 0;
+  align-self: stretch;
+}
+.vll-row-title--editable {
+  cursor: text;
+  border-radius: 4px;
+  padding: 0 3px;
+  margin: 0 -3px;
+}
+.vll-row-title--editable:hover {
+  background: var(--vll-bg-hover);
+}
+.vll-root .vll-row-title-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--font-ui-medium);
+  font-family: inherit;
+  color: var(--vll-text);
+  background: var(--vll-bg-card);
+  border: 1px solid var(--vll-accent);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.vll-row-host {
+  color: var(--vll-text-muted);
+  font-size: var(--font-ui-small);
+  font-family: var(--font-monospace);
+  flex: none;
+}
+.vll-tags {
+  display: flex;
+  gap: 5px;
+  flex: none;
+}
+.vll-tag {
+  /* hue is set per-tag inline (deterministic from the tag name). Solid colours from the hue and
+     the mode only, so a tag reads the same on every theme's surface and in the modals
+     (selfcheck holds all ten hues to 4.5:1 in both modes). */
+  --vll-tag-hue: 220;
+  /* The theme switches can turn the fill off and the ink to the text colour (High Contrast's
+     outlined tags); at their defaults these are exactly the hue colours. */
+  background: color-mix(in srgb, hsl(var(--vll-tag-hue) 60% 90%) var(--vll-tag-fill-mix), transparent);
+  color: color-mix(in srgb, hsl(var(--vll-tag-hue) 55% 30%) var(--vll-tag-ink-mix), var(--vll-text));
+  box-shadow: inset 0 0 0 var(--vll-tag-ring) currentColor;
+  font-size: var(--font-ui-small);
+  /* A pill: fully round ends, and the side padding of the Add Link / Paste Link pills beside
+     it (round ends need that much room, or the text crowds the curve). */
+  padding: 2px 11px;
+  border-radius: 999px;
+}
+.theme-dark .vll-tag {
+  background: color-mix(in srgb, hsl(var(--vll-tag-hue) 28% 25%) var(--vll-tag-fill-mix), transparent);
+  color: color-mix(in srgb, hsl(var(--vll-tag-hue) 70% 82%) var(--vll-tag-ink-mix), var(--vll-text));
+}
+
+/* Tags on a box / Mini-Group header — click to edit. With no tags nothing is drawn here; the
+   tag icon among the header's action icons opens the same editor. */
+.vll-group-tags {
+  cursor: pointer;
+  border-radius: 999px; /* the focus ring follows the pills */
+  outline: none;
+}
+.vll-group-tags:focus-visible {
+  box-shadow: 0 0 0 2px var(--vll-accent);
+}
+.vll-group-tags:hover .vll-tag {
+  filter: brightness(1.15);
+}
+
+/* --- expanded body --- */
+.vll-body {
+  display: none;
+  padding: 2px 8px 8px;
+}
+/* Fill the body's width — no artificial max-width cap, just the small side
+   padding above. */
+.vll-card,
+.vll-skeleton,
+.vll-state,
+.vll-webview,
+.vll-live-control {
+  width: 100%;
+}
+.vll-row.vll-open .vll-body {
+  display: block;
+}
+.vll-note {
+  color: var(--vll-text-muted);
+  font-size: var(--font-ui-small);
+  font-style: italic;
+  margin-bottom: 9px;
+}
+
+/* --- OG card --- */
+.vll-card {
+  display: flex;
+  border: 1px solid var(--vll-line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--vll-bg-card);
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.12s ease;
+}
+/* `.vll-root a…` so Obsidian's and a theme's `a:hover` colour never reach the plugin's links. */
+.vll-root a.vll-card:hover {
+  color: inherit;
+}
+.vll-root a.vll-open-web:hover {
+  color: var(--vll-accent-text);
+}
+.vll-card:hover {
+  border-color: var(--vll-accent);
+}
+.vll-card-img {
+  width: 150px;
+  flex: none;
+  background: var(--vll-bg-chip);
+  overflow: hidden;
+}
+.vll-card-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.vll-card-body {
+  flex: 1; /* fill the width .vll-card now stretches to, not just its own content size */
+  padding: 10px 12px;
+  min-width: 0;
+}
+.vll-card-title {
+  font-weight: 600;
+  font-size: var(--font-ui-medium);
+  margin-bottom: 4px;
+}
+.vll-card-desc {
+  color: var(--vll-text-muted);
+  font-size: var(--font-ui-small);
+  margin-bottom: 7px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.vll-card-host {
+  color: var(--vll-text-muted);
+  font-size: var(--font-ui-smaller);
+  font-family: var(--font-monospace);
+}
+
+/* --- loading skeleton --- */
+.vll-skeleton {
+  height: 62px;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--vll-bg-box) 25%,
+    var(--vll-bg-hover) 50%,
+    var(--vll-bg-box) 75%
+  );
+  background-size: 200% 100%;
+  animation: vll-shimmer 1.2s infinite;
+}
+@keyframes vll-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vll-skeleton {
+    animation: none;
+  }
+}
+
+/* --- fallback states --- */
+.vll-state {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: var(--font-ui-small);
+  color: var(--vll-text-muted);
+  background: var(--vll-bg-card);
+  border: 1px solid var(--vll-line);
+  border-radius: 8px;
+  padding: 9px 12px;
+}
+.vll-state--blocked {
+  border-color: var(--vll-border-strong);
+}
+.vll-state-emoji {
+  font-size: 15px;
+  flex: none;
+}
+.vll-state-text {
+  flex: 1;
+}
+.vll-open-web {
+  flex: none;
+  color: var(--vll-accent-text);
+  font-size: 0.95em;
+  text-decoration: none;
+}
+.vll-open-web:hover {
+  text-decoration: underline;
+}
+
+
+/* --- multi-select: rows picked with Cmd/Ctrl+click on their empty part --- */
+.vll-row--selected {
+  background: var(--vll-bg-selected);
+  box-shadow: inset 3px 0 0 var(--vll-accent);
+}
+.vll-row--selected:hover {
+  background: var(--vll-bg-selected-hover);
+}
+/* The trash on a picked row deletes every picked link — it says so in colour. */
+.vll-root .vll-row--selected .vll-icon-btn--danger {
+  color: var(--vll-danger);
+}
+/* "N selected ✕" in the box header: a click (or Esc) drops the selection. */
+.vll-root .vll-selected-count {
+  flex: none;
+  height: var(--vll-pill-h);
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: var(--font-ui-small);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--vll-on-accent);
+  background: var(--vll-accent);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+/* --- sub-groups --- */
+/* Each Mini-Group is its own card (border + tinted bg follow the theme accent / skin). */
+.vll-subgroup {
+  margin: 14px 0 0;
+  padding: 10px 12px 8px;
+  background: var(--vll-bg-mg);
+  border: var(--vll-border-w) solid var(--vll-border-mg);
+  border-radius: var(--vll-radius-mg);
+  box-shadow: var(--vll-shadow-mg);
+}
+/* The header is also the handle: press and drag it to reorder the Mini-Groups (src/drag.ts). */
+.vll-subgroup-head {
+  display: flex;
+  flex-wrap: wrap; /* same as .vll-head: the actions drop to a second row when short of room */
+  align-items: center;
+  gap: 8px;
+  row-gap: 6px;
+  padding: 6px 9px;
+  cursor: pointer;
+  border-radius: 6px;
+  user-select: none; /* dragging it must not select its text */
+  -webkit-user-select: none;
+}
+.vll-subgroup-head:hover {
+  background: var(--vll-bg-hover);
+}
+.vll-subgroup-head .vll-chev {
+  transition: transform 0.15s ease;
+}
+.vll-subgroup--open > .vll-subgroup-head .vll-chev {
+  transform: rotate(90deg);
+}
+.vll-subgroup-title {
+  font-family: var(--vll-font-title);
+  font-weight: var(--vll-title-weight);
+  font-size: var(--font-ui-medium); /* bigger than before, but still smaller than .vll-title */
+  color: var(--vll-text-head); /* match the block title — the muted gray was hard to read */
+  /* theme switch: Cozy's name tab; the spread draws the tab past the name without moving it */
+  background: var(--vll-mg-tab-bg);
+  box-shadow: 0 0 0 var(--vll-mg-tab-spread) var(--vll-mg-tab-bg);
+}
+.vll-subgroup-title--editable {
+  cursor: text;
+  border-radius: 4px;
+  padding: 0 3px;
+  margin: 0 -3px;
+}
+.vll-subgroup-title--editable:hover {
+  background: var(--vll-bg-hover);
+}
+.vll-subgroup-count {
+  /* Same bare muted number as .vll-count on the box header — one look for all counts. */
+  flex: none;
+  color: var(--vll-text-muted);
+  font-size: var(--font-ui-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  padding: 0 2px;
+}
+.vll-subgroup-body {
+  display: none;
+  /* The card itself now frames the group, so the old left rule + deep indent are gone. */
+  padding-left: 6px;
+  margin-top: 4px;
+}
+.vll-subgroup--open > .vll-subgroup-body {
+  display: block;
+}
+.vll-subgroup-empty {
+  color: var(--vll-text-muted);
+  font-size: var(--font-ui-small);
+  padding: 6px 9px;
+}
+/* The long dashed bar that adds something below: a Mini-Group under a box's rows, a Link Box
+   under a library's boxes. */
+/* `.vll-root` in front of every plugin <button> / <input> rule: Obsidian (and themes) style bare
+   buttons and text inputs with `button:not(.clickable-icon)` / `input[type="text"]`, which would
+   otherwise win over a single class and bring the Obsidian theme's colours back. */
+.vll-root .vll-add-subgroup,
+.vll-root .vll-add-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-top: 14px;
+  padding: 14px;
+  background: var(--vll-bg-chip);
+  border: 1px var(--vll-edge-style) var(--vll-bar-edge); /* theme switches: High Contrast is solid */
+  border-radius: var(--vll-radius-box);
+  color: var(--vll-text);
+  font-size: var(--font-ui-small);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+}
+.vll-root .vll-add-subgroup:hover,
+.vll-root .vll-add-box:hover {
+  border-color: var(--vll-accent);
+  color: var(--vll-accent-text);
+  background: var(--vll-bg-hover);
+}
+.vll-root .vll-add-subgroup-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 14px;
+  padding: 12px 14px;
+  text-align: center;
+  font-weight: 700;
+}
+/* The rename / create fields are focused the whole time they show: their edge and focus ring
+   are the theme's, never Obsidian's `input[type="text"]:focus` / `:hover` look. */
+.vll-root input.vll-title-input,
+.vll-root input.vll-row-title-input,
+.vll-root input.vll-title-input:hover,
+.vll-root input.vll-row-title-input:hover,
+.vll-root input.vll-title-input:focus,
+.vll-root input.vll-row-title-input:focus {
+  border-color: var(--vll-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--vll-accent) 30%, transparent);
+  outline: none;
+}
+
+/* --- Inline Paste Section (Click-to-Paste & Dropzone) --- */
+/* Compact pill in the box / Mini-Group header, same oval shape + height as the count pill. */
+.vll-paste-section {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  white-space: nowrap;
+  box-sizing: border-box;
+  padding: 2px 11px;
+  background: color-mix(in srgb, var(--vll-accent) 5%, transparent);
+  border: 1px var(--vll-edge-style) var(--vll-pill-edge); /* theme switches: High Contrast is solid */
+  border-radius: 999px; /* a true pill at any text size — the tag chips beside it use the same */
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+}
+.vll-paste-trap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: transparent;
+  overflow: hidden;
+}
+.vll-paste-section:hover {
+  border-color: color-mix(in srgb, var(--vll-accent) 70%, transparent);
+  background: color-mix(in srgb, var(--vll-accent) 9%, var(--vll-bg-card));
+}
+.vll-paste-section.is-active,
+.vll-paste-section:focus-visible {
+  border-style: solid;
+  border-color: var(--vll-accent);
+  background: color-mix(in srgb, var(--vll-accent) 12%, var(--vll-bg-card));
+  box-shadow: 0 0 14px color-mix(in srgb, var(--vll-accent) 45%, transparent),
+              inset 0 0 10px color-mix(in srgb, var(--vll-accent) 12%, transparent);
+}
+.vll-paste-section.is-dragover {
+  border-style: solid;
+  border-color: var(--vll-accent);
+  background: color-mix(in srgb, var(--vll-accent) 18%, var(--vll-bg-card));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--vll-accent) 60%, transparent);
+  transform: scale(1.005);
+}
+.vll-paste-section.is-processing {
+  cursor: wait;
+  opacity: 0.85;
+}
+.vll-paste-section.is-success {
+  border-style: solid;
+  border-color: var(--vll-success);
+  background: color-mix(in srgb, var(--vll-success) 12%, var(--vll-bg-card));
+  box-shadow: 0 0 14px color-mix(in srgb, var(--vll-success) 45%, transparent);
+}
+.vll-paste-section.is-success .vll-paste-icon,
+.vll-paste-section.is-success .vll-paste-title {
+  color: var(--vll-success-text);
+}
+.vll-paste-section.is-error {
+  border-style: solid;
+  border-color: var(--vll-danger);
+  background: color-mix(in srgb, var(--vll-danger) 12%, var(--vll-bg-card));
+  box-shadow: 0 0 14px color-mix(in srgb, var(--vll-danger) 45%, transparent);
+}
+.vll-paste-section.is-error .vll-paste-icon,
+.vll-paste-section.is-error .vll-paste-title {
+  color: var(--vll-danger);
+}
+
+.vll-paste-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: var(--vll-accent-text);
+  transition: color 0.15s ease, transform 0.15s ease;
+}
+.vll-paste-section.is-active .vll-paste-icon {
+  color: var(--vll-accent-text);
+  transform: scale(1.1);
+}
+.vll-paste-icon svg {
+  width: 14px;
+  height: 14px;
+}
+.vll-paste-title {
+  font-size: var(--font-ui-small);
+  font-weight: 600;
+  color: var(--vll-text);
+  line-height: 1.4;
+}
+.vll-paste-section.is-active .vll-paste-title {
+  color: var(--vll-accent-text);
+}
+.vll-paste-hint {
+  display: none;
+  font-size: var(--font-ui-smaller);
+  color: var(--vll-text-muted);
+  line-height: 1.4;
+}
+.vll-paste-section.is-active:not(.is-processing):not(.is-success):not(.is-error) .vll-paste-hint {
+  display: inline;
+}
+
+/* One shared height for every header pill (count, tag chips, "+ Tag", Paste link) so they
+   line up in a row. Scales with the UI font size; border-box so dashed borders don't add height. */
+.vll-root {
+  --vll-pill-h: calc(var(--font-ui-small) * 2);
+}
+.vll-count,
+.vll-subgroup-count,
+.vll-group-tags .vll-tag,
+.vll-paste-section {
+  box-sizing: border-box;
+  height: var(--vll-pill-h);
+  padding-top: 0;
+  padding-bottom: 0;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+}
+.vll-group-tags {
+  display: inline-flex;
+  align-items: center;
+}
+
+
+/* ==========================================================================
+   Themes — Classic's tokens are at the top of the file. Every other theme: its Light block
+   (`.vll-root.vll-skin-<value>`), its Dark block (`body.theme-dark …`), each defining the
+   whole token set, then its decoration rules. Static only — no @keyframes.
+   ========================================================================== */
+
+/* --- Sci-Fi: square cyan frame, grid texture, corner brackets, glow --- */
+.vll-root.vll-skin-scifi {
+  --vll-bg-frame: #eef6f9;
+  --vll-bg-box: #e8f3f7;
+  --vll-bg-mg: #e1eff4;
+  --vll-bg-card: #f4fafc;
+  --vll-bg-hover: rgba(10, 143, 176, 0.08);
+  --vll-bg-selected: color-mix(in srgb, var(--vll-accent) 11%, transparent);
+  --vll-bg-selected-hover: color-mix(in srgb, var(--vll-accent) 15%, transparent);
+  --vll-bg-chip: #d3eaf1;
+  --vll-border: #6fbcd1;
+  --vll-border-mg: #8cc9d9;
+  --vll-line: #a9d6e2;
+  --vll-border-strong: #3fa3bd;
+  --vll-text: #17323b;
+  --vll-text-head: #0f3440;
+  --vll-text-muted: #3f5c65; /* mockup #4f6f79 fell to 3.9:1 on a picked, hovered row */
+  --vll-text-faint: #7fa3ad;
+  --vll-accent: #0a8fb0;
+  --vll-accent-text: #07708a;
+  --vll-accent-soft: rgba(10, 143, 176, 0.07);
+  --vll-on-accent: #01141a; /* white read 3.8:1 on the cyan; this reads 5.0:1 */
+  --vll-shadow-box: 0 0 6px rgba(10, 143, 176, 0.18), inset 0 0 0 1px rgba(10, 143, 176, 0.1);
+  --vll-shadow-mg: none;
+  --vll-shadow-float: 0 0 0 1px rgba(10, 143, 176, 0.35), 0 8px 24px rgba(10, 60, 80, 0.18);
+  --vll-radius-frame: 2px;
+  --vll-radius-box: 2px;
+  --vll-radius-mg: 2px;
+  --vll-border-w: 1px;
+  --vll-font-title: initial; /* no font of its own: titles inherit theirs (not `inherit`, which would take a library theme's token) */
+  --vll-title-weight: 600;
+  --vll-grid: rgba(10, 143, 176, 0.07);
+  --vll-bracket: #0a8fb0;
+}
+body.theme-dark .vll-root.vll-skin-scifi {
+  --vll-bg-frame: #061317;
+  --vll-bg-box: #0a1c22;
+  --vll-bg-mg: #0c242b;
+  --vll-bg-card: #0d2229;
+  --vll-bg-hover: rgba(34, 227, 255, 0.08);
+  --vll-bg-selected: color-mix(in srgb, var(--vll-accent) 11%, transparent);
+  --vll-bg-selected-hover: color-mix(in srgb, var(--vll-accent) 15%, transparent);
+  --vll-bg-chip: #0f3540;
+  --vll-border: #0e6f84;
+  --vll-border-mg: #0e6f84;
+  --vll-line: #0f4c5b;
+  --vll-border-strong: #13859e;
+  --vll-text: #cdeef7;
+  --vll-text-head: #d8f7ff;
+  --vll-text-muted: #7fb1bf;
+  --vll-text-faint: #4f7d89;
+  --vll-accent: #22e3ff;
+  --vll-accent-text: #22e3ff;
+  --vll-accent-soft: rgba(34, 227, 255, 0.07);
+  --vll-on-accent: #032029;
+  --vll-shadow-box: 0 0 12px rgba(34, 227, 255, 0.22), inset 0 0 0 1px rgba(34, 227, 255, 0.14);
+  --vll-shadow-mg: none;
+  --vll-shadow-float: 0 0 0 1px rgba(34, 227, 255, 0.45), 0 0 18px rgba(34, 227, 255, 0.25);
+  --vll-radius-frame: 2px;
+  --vll-radius-box: 2px;
+  --vll-radius-mg: 2px;
+  --vll-border-w: 1px;
+  --vll-font-title: initial; /* no font of its own: titles inherit theirs (not `inherit`, which would take a library theme's token) */
+  --vll-title-weight: 600;
+  --vll-grid: rgba(34, 227, 255, 0.06);
+  --vll-bracket: #22e3ff;
+}
+/* Decoration rules use `> .vll-block` (a root's own block) so they never reach a box inside this
+   library that has a theme of its own; deeper decoration goes through the theme switches. */
+.vll-root.vll-skin-scifi > .vll-block {
+  position: relative;
+  background-image:
+    linear-gradient(to right, var(--vll-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--vll-grid) 1px, transparent 1px);
+  background-size: 22px 22px, 22px 22px;
+}
+.vll-root.vll-skin-scifi > .vll-block::before,
+.vll-root.vll-skin-scifi > .vll-block::after {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+  z-index: 0;
+  border-color: var(--vll-bracket);
+  border-style: solid;
+  border-width: 0;
+}
+.vll-root.vll-skin-scifi > .vll-block::before {
+  top: 4px;
+  left: 4px;
+  border-top-width: 2px;
+  border-left-width: 2px;
+}
+.vll-root.vll-skin-scifi > .vll-block::after {
+  bottom: 4px;
+  right: 4px;
+  border-bottom-width: 2px;
+  border-right-width: 2px;
+}
+.vll-root.vll-skin-scifi > .vll-block > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* --- Minimal: borderless floating cards, large rounded corners, soft layered shadows --- */
+.vll-root.vll-skin-minimal {
+  --vll-bg-frame: #f1f2f6;
+  --vll-bg-box: #ffffff;
+  --vll-bg-mg: #f5f6fa;
+  --vll-bg-card: #f7f8fb;
+  --vll-bg-hover: rgba(38, 43, 58, 0.05);
+  --vll-bg-selected: color-mix(in srgb, var(--vll-accent) 9%, transparent);
+  --vll-bg-selected-hover: color-mix(in srgb, var(--vll-accent) 13%, transparent);
+  --vll-bg-chip: #eef0f6;
+  --vll-border: #e3e5ec;
+  --vll-border-mg: #e3e5ec;
+  --vll-line: #eceef3;
+  --vll-border-strong: #c9ccd8;
+  --vll-text: #262b3a;
+  --vll-text-head: #1d2130;
+  --vll-text-muted: #5a6072; /* mockup #6b7183 read 4.35:1 on the frame */
+  --vll-text-faint: #9aa0b2;
+  --vll-accent: #5652d6;
+  --vll-accent-text: #4b47c8;
+  --vll-accent-soft: rgba(86, 82, 214, 0.06);
+  --vll-on-accent: #ffffff;
+  --vll-shadow-box: 0 1px 2px rgba(20, 24, 40, 0.06), 0 6px 18px rgba(20, 24, 40, 0.07);
+  --vll-shadow-mg: none;
+  --vll-shadow-float: 0 10px 30px rgba(20, 24, 40, 0.14);
+  --vll-radius-frame: 16px;
+  --vll-radius-box: 13px;
+  --vll-radius-mg: 10px;
+  --vll-border-w: 0px;
+  --vll-font-title: initial; /* no font of its own: titles inherit theirs (not `inherit`, which would take a library theme's token) */
+  --vll-title-weight: 600;
+}
+body.theme-dark .vll-root.vll-skin-minimal {
+  --vll-bg-frame: #0f1015;
+  --vll-bg-box: #1a1b22;
+  --vll-bg-mg: #21222b;
+  --vll-bg-card: #1f2028;
+  --vll-bg-hover: rgba(226, 228, 238, 0.06);
+  --vll-bg-selected: color-mix(in srgb, var(--vll-accent) 10%, transparent);
+  --vll-bg-selected-hover: color-mix(in srgb, var(--vll-accent) 14%, transparent);
+  --vll-bg-chip: #262833;
+  --vll-border: #2a2c37;
+  --vll-border-mg: #2a2c37;
+  --vll-line: #262833;
+  --vll-border-strong: #3a3d4b;
+  --vll-text: #e2e4ee;
+  --vll-text-head: #eceef6;
+  --vll-text-muted: #9a9eb2;
+  --vll-text-faint: #6b6f82;
+  --vll-accent: #a3a1ff;
+  --vll-accent-text: #a3a1ff;
+  --vll-accent-soft: rgba(163, 161, 255, 0.08);
+  --vll-on-accent: #12121a;
+  --vll-shadow-box: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 22px rgba(0, 0, 0, 0.45);
+  --vll-shadow-mg: none;
+  --vll-shadow-float: 0 10px 30px rgba(0, 0, 0, 0.55);
+  --vll-radius-frame: 16px;
+  --vll-radius-box: 13px;
+  --vll-radius-mg: 10px;
+  --vll-border-w: 0px;
+  --vll-font-title: initial; /* no font of its own: titles inherit theirs (not `inherit`, which would take a library theme's token) */
+  --vll-title-weight: 600;
+}
+
+/* --- Aurora: a teal-to-violet glow on every header, a gradient edge round each box --- */
+.vll-root.vll-skin-aurora {
+  --vll-bg-frame: #f6f7fc;
+  --vll-bg-box: #ffffff;
+  --vll-bg-mg: #fafbff;
+  --vll-bg-card: #f8f9fe;
+  --vll-bg-hover: rgba(31, 38, 55, 0.05);
+  --vll-bg-selected: color-mix(in srgb, var(--vll-accent) 9%, transparent);
+  --vll-bg-selected-hover: color-mix(in srgb, var(--vll-accent) 13%, transparent);
+  --vll-bg-chip: #eef0fa;
+  --vll-border: #dfe3f1;
+  --vll-border-mg: #e4e7f4;
+  --vll-line: #e3e6f2;
+  --vll-border-strong: #c5cbe3;
+  --vll-text: #1f2637;
+  --vll-text-head: #1b2233;
+  --vll-text-muted: #5d677d;
+  --vll-text-faint: #9aa3b8;
+  --vll-accent: #6d3fe0;
+  --vll-accent-text: #6d3fe0;
+  --vll-accent-soft: rgba(109, 63, 224, 0.06);
+  --vll-on-accent: #ffffff;
+  --vll-shadow-box: 0 1px 3px rgba(27, 34, 51, 0.06);
+  --vll-shadow-mg: none;
+  --vll-shadow-float: 0 12px 32px rgba(27, 34, 51, 0.16);
+  --vll-radius-frame: 12px;
+  --vll-radius-box: 11px;
+  --vll-radius-mg: 9px;
+  --vll-border-w: 1.5px;
+  --vll-font-title: initial; /* no font of its own: titles inherit theirs (not `inherit`, which would take a library theme's token) */
+  --vll-title-weight: 600;
+  --vll-glow-a: rgba(45, 212, 191, 0.16);
+  --vll-glow-b: rgba(139, 92, 246, 0.16);
+  --vll-edge: linear-gradient(120deg, #2dd4bf, #8b5cf6);
+}
+body.theme-dark .vll-root.vll-skin-aurora {
+  --vll-bg-frame: #0b0f1e;
+  --vll-bg-box: #10172b;
+  --vll-bg-mg: #131c34;
+  --vll-bg-card: #141d36;
+  --vll-bg-hover: rgba(226, 232, 251, 0.06);
+  --vll-bg-selected: color-mix(in srgb, var(--vll-accent) 11%, transparent);
+  --vll-bg-selected-hover: color-mix(in srgb, var(--vll-accent) 15%, transparent);
+  --vll-bg-chip: #1b2440;
+  --vll-border: #1d2540;
+  --vll-border-mg: #26304f;
+  --vll-line: #1f2742;
+  --vll-border-strong: #34406a;
+  --vll-text: #e2e8fb;
+  --vll-text-head: #eef2ff;
+  --vll-text-muted: #9aa6c6;
+  --vll-text-faint: #5d6a90;
+  --vll-accent: #b39dff;
+  --vll-accent-text: #b39dff;
+  --vll-accent-soft: rgba(179, 157, 255, 0.08);
+  --vll-on-accent: #120b2e;
+  --vll-shadow-box: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --vll-shadow-mg: none;
+  --vll-shadow-float: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --vll-radius-frame: 12px;
+  --vll-radius-box: 11px;
+  --vll-radius-mg: 9px;
+  --vll-border-w: 1.5px;
+  --vll-font-title: initial; /* no font of its own: titles inherit theirs (not `inherit`, which would take a library theme's token) */
+  --vll-title-weight: 600;
+  --vll-glow-a: rgba(45, 212, 191, 0.22);
+  --vll-glow-b: rgba(167, 139, 250, 0.26);
+  --vll-edge: linear-gradient(120deg, #2dd4bf, #a78bfa);
+}
+/* The gradient edge: a transparent border over a border-box gradient, the box surface on the
+   padding box. Boxes only; the library frame keeps a plain edge. */
+.vll-root.vll-skin-aurora > .vll-block:not(.vll-lib) {
+  border-color: transparent;
+  background: linear-gradient(var(--vll-bg-box), var(--vll-bg-box)) padding-box, var(--vll-edge) border-box;
+}
+/* The glow: the box header reaches the box's inner edges (negative margins undo the block's
+   12px / 14px padding, as the library band does) and carries the gradient. Folded, the header
+   is the whole box, so the glow fills it. */
+.vll-root.vll-skin-aurora > .vll-block:not(.vll-lib) > .vll-head {
+  margin: -12px -14px 6px;
+  padding: 12px 14px 10px;
+  background: linear-gradient(90deg, var(--vll-glow-a), var(--vll-glow-b));
+  border-radius: calc(var(--vll-radius-box) - var(--vll-border-w)) calc(var(--vll-radius-box) - var(--vll-border-w)) 0 0;
+}
+.vll-root.vll-skin-aurora > .vll-block.vll-collapsed:not(.vll-lib) > .vll-head {
+  margin: -12px -14px;
+  padding: 12px 14px;
+  border-radius: calc(var(--vll-radius-box) - var(--vll-border-w));
+}
+.vll-root.vll-skin-aurora > .vll-lib > .vll-lib-head {
+  background: linear-gradient(90deg, var(--vll-glow-a), transparent 70%);
+  border-radius: calc(var(--vll-radius-frame) - var(--vll-border-w)) calc(var(--vll-radius-frame) - var(--vll-border-w)) 0 0;
+}
+
+/* --- Cozy: library index cards — card stock, a coloured rule on top, ruled lines between
+   links, typewriter titles; walnut and brass in Dark --- */
+.vll-root.vll-skin-cozy {
+  --vll-bg-frame: #ece2cc;
+  --vll-bg-box: #fcf8ee;
+  --vll-bg-mg: #f6efdf;
+  --vll-bg-card: #fffdf7;
+  --vll-bg-hover: rgba(59, 48, 37, 0.06);
+  --vll-bg-selected: color-mix(in srgb, var(--vll-accent) 9%, transparent);
+  --vll-bg-selected-hover: color-mix(in srgb, var(--vll-accent) 13%, transparent);
+  --vll-bg-chip: #efe5cf;
+  --vll-border: #d8cbae;
+  --vll-border-mg: #dccfb2;
+  --vll-line: #d9ccae;
+  --vll-border-strong: #bfae88;
+  --vll-text: #3b3025;
+  --vll-text-head: #3a2e22;
+  --vll-text-muted: #6e5f4a; /* mockup #7d6d57 read 3.9:1 on the frame */
+  --vll-text-faint: #a8987d;
+  --vll-accent: #a4472f;
+  --vll-accent-text: #923c27; /* #a4472f read 4.2:1 on a hovered CREATE LINK BOX bar */
+  --vll-accent-soft: transparent;
+  --vll-on-accent: #ffffff;
+  --vll-shadow-box: 0 1px 0 #d3c4a3;
+  --vll-shadow-mg: none;
+  --vll-shadow-float: 0 1px 0 #d3c4a3, 0 10px 26px rgba(59, 48, 37, 0.18);
+  --vll-radius-frame: 4px;
+  --vll-radius-box: 3px;
+  --vll-radius-mg: 2px;
+  --vll-border-w: 1px;
+  --vll-font-title: "American Typewriter", "Courier New", monospace;
+  --vll-title-weight: 700;
+  --vll-strip: #c4513a;
+  --vll-rule: #c9d7ea;
+  /* Theme switches (both modes): ruled lines between links, Mini-Group names on a tab. */
+  --vll-row-rule: 1px solid var(--vll-rule);
+  --vll-mg-tab-bg: var(--vll-bg-frame);
+  --vll-mg-tab-spread: 3px;
+}
+body.theme-dark .vll-root.vll-skin-cozy {
+  --vll-bg-frame: #1d1712;
+  --vll-bg-box: #271f19;
+  --vll-bg-mg: #2e251e;
+  --vll-bg-card: #2c231c;
+  --vll-bg-hover: rgba(234, 220, 196, 0.06);
+  --vll-bg-selected: color-mix(in srgb, var(--vll-accent) 11%, transparent);
+  --vll-bg-selected-hover: color-mix(in srgb, var(--vll-accent) 15%, transparent);
+  --vll-bg-chip: #362b22;
+  --vll-border: #43362a;
+  --vll-border-mg: #4a3b2e;
+  --vll-line: #3a2f25;
+  --vll-border-strong: #5a4936;
+  --vll-text: #eadcc4;
+  --vll-text-head: #f2e6d1;
+  --vll-text-muted: #bcaa90; /* mockup #b3a187: 4.4:1 on a picked, hovered row in a Mini-Group */
+  --vll-text-faint: #7a6a55;
+  --vll-accent: #d7aa5d;
+  --vll-accent-text: #d7aa5d;
+  --vll-accent-soft: transparent;
+  --vll-on-accent: #1d1712;
+  --vll-shadow-box: none;
+  --vll-shadow-mg: none;
+  --vll-shadow-float: 0 10px 26px rgba(0, 0, 0, 0.5);
+  --vll-radius-frame: 4px;
+  --vll-radius-box: 3px;
+  --vll-radius-mg: 2px;
+  --vll-border-w: 1px;
+  --vll-font-title: "American Typewriter", "Courier New", monospace;
+  --vll-title-weight: 700;
+  --vll-strip: #c9a45c;
+  --vll-rule: #3b3229;
+}
+/* The coloured rule across the top of every card (boxes, not the library frame). The ruled
+   lines between links and the Mini-Group name tab are theme switches set in the Light block. */
+.vll-root.vll-skin-cozy > .vll-block:not(.vll-lib) {
+  border-top: 4px solid var(--vll-strip);
+}
+
+/* --- High Contrast: black and white, 2px edges, nothing faint --- */
+.vll-root.vll-skin-contrast {
+  --vll-bg-frame: #ffffff;
+  --vll-bg-box: #ffffff;
+  --vll-bg-mg: #ffffff;
+  --vll-bg-card: #ffffff;
+  --vll-bg-hover: rgba(0, 0, 0, 0.06);
+  --vll-bg-selected: color-mix(in srgb, var(--vll-accent) 10%, transparent);
+  --vll-bg-selected-hover: color-mix(in srgb, var(--vll-accent) 14%, transparent);
+  --vll-bg-chip: #e0e0e0;
+  --vll-border: #000000;
+  --vll-border-mg: #000000;
+  --vll-line: #000000;
+  --vll-border-strong: #000000;
+  --vll-text: #000000;
+  --vll-text-head: #000000;
+  --vll-text-muted: #2b2b2b;
+  --vll-text-faint: #595959;
+  --vll-accent: #0038b8;
+  --vll-accent-text: #0038b8;
+  --vll-accent-soft: #ffffff;
+  --vll-on-accent: #ffffff;
+  --vll-shadow-box: none;
+  --vll-shadow-mg: none;
+  --vll-shadow-float: 0 0 0 2px #000000;
+  --vll-radius-frame: 6px;
+  --vll-radius-box: 6px;
+  --vll-radius-mg: 5px;
+  --vll-border-w: 2px;
+  --vll-font-title: initial; /* no font of its own: titles inherit theirs (not `inherit`, which would take a library theme's token) */
+  --vll-title-weight: 800;
+  /* Theme switches (both modes): tags as outlines in the text colour, with no tinted fill to
+     read through; solid edges on the pills and the CREATE bars, no dashes. */
+  --vll-tag-fill-mix: 0%;
+  --vll-tag-ink-mix: 0%;
+  --vll-tag-ring: 1.5px;
+  --vll-edge-style: solid;
+  --vll-pill-edge: var(--vll-text);
+  --vll-bar-edge: var(--vll-text);
+}
+body.theme-dark .vll-root.vll-skin-contrast {
+  --vll-bg-frame: #000000;
+  --vll-bg-box: #000000;
+  --vll-bg-mg: #000000;
+  --vll-bg-card: #000000;
+  --vll-bg-hover: rgba(255, 255, 255, 0.1);
+  --vll-bg-selected: color-mix(in srgb, var(--vll-accent) 11%, transparent);
+  --vll-bg-selected-hover: color-mix(in srgb, var(--vll-accent) 15%, transparent);
+  --vll-bg-chip: #333333;
+  --vll-border: #ffffff;
+  --vll-border-mg: #ffffff;
+  --vll-line: #ffffff;
+  --vll-border-strong: #ffffff;
+  --vll-text: #ffffff;
+  --vll-text-head: #ffffff;
+  --vll-text-muted: #e0e0e0;
+  --vll-text-faint: #b3b3b3;
+  --vll-accent: #ffffff;
+  --vll-accent-text: #ffffff;
+  --vll-accent-soft: #000000;
+  --vll-on-accent: #000000;
+  --vll-shadow-box: none;
+  --vll-shadow-mg: none;
+  --vll-shadow-float: 0 0 0 2px #ffffff;
+  --vll-radius-frame: 6px;
+  --vll-radius-box: 6px;
+  --vll-radius-mg: 5px;
+  --vll-border-w: 2px;
+  --vll-font-title: initial; /* no font of its own: titles inherit theirs (not `inherit`, which would take a library theme's token) */
+  --vll-title-weight: 800;
+}
+
+/* ==========================================================================
+   Live webview (desktop opt-in) — Phase B.3
+   ========================================================================== */
+.vll-live-control {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+}
+/* `.vll-root` prefix + fixed green: Obsidian's default `button` styling (and a theme's
+   --color-green) was beating the old single-class rule, leaving the button grey. */
+.vll-root .vll-live-btn {
+  display: inline-flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: var(--font-ui-small);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 10px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  background: var(--vll-live-bg);
+  color: var(--vll-live-text);
+  border: none;
+  box-shadow: none;
+  transition: filter 0.12s ease;
+}
+.vll-root .vll-live-btn:hover {
+  background: var(--vll-live-bg);
+  filter: brightness(1.12);
+}
+.vll-root .vll-live-btn.vll-live-btn--open,
+.vll-root .vll-live-btn.vll-live-btn--open:hover {
+  background: var(--vll-live-stop-bg);
+}
+.vll-live-btn-icon {
+  display: inline-flex;
+}
+.vll-live-btn-icon svg {
+  width: 15px;
+  height: 15px;
+}
+.vll-live-hint {
+  color: var(--vll-text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.vll-webview {
+  margin-top: 8px;
+  width: 100%;
+  border: 1px solid var(--vll-line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--vll-bg-card);
+}
+.vll-webview-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  background: var(--vll-bg-box);
+  border-bottom: 1px solid var(--vll-line);
+}
+.vll-webview-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--vll-text-faint);
+}
+.vll-webview-url {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+  color: var(--vll-text-muted);
+}
+.vll-webview-live {
+  flex: none;
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+  color: var(--vll-success-text);
+}
+.vll-webview-live.is-failed {
+  color: var(--vll-danger);
+}
+.vll-webview-stage {
+  position: relative;
+  aspect-ratio: 16 / 9; /* landscape, scales with the (now wider) panel */
+}
+.vll-webview-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--vll-text-muted);
+  font-size: var(--font-ui-small);
+}
+.vll-webview-frame {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  border: none;
+}
+
+/* === Modals: Obsidian look === */
+/* ==========================================================================
+   Modals keep Obsidian's own look (the plugin's themes are for what it draws in notes).
+   Every plugin modal carries `vll-modal` (modal.ts), which maps the plugin's token names to
+   Obsidian's variables, so these rules read the same tokens as the rest of the file. Tag chips
+   and swatches use the tag formula (hue + mode only), so a tag looks the same here and in a box.
+   This section is the only place styles.css may read an Obsidian colour variable.
+   ========================================================================== */
+.vll-modal {
+  --vll-bg-card: var(--background-primary);
+  --vll-bg-box: var(--background-secondary);
+  --vll-bg-hover: var(--background-modifier-hover);
+  --vll-line: var(--background-modifier-border);
+  --vll-border: var(--background-modifier-border);
+  --vll-border-strong: var(--background-modifier-border-focus);
+  --vll-text: var(--text-normal);
+  --vll-text-muted: var(--text-muted);
+  --vll-text-faint: var(--text-faint);
+  --vll-accent: var(--interactive-accent);
+  --vll-accent-text: var(--text-accent);
+  --vll-on-accent: var(--text-on-accent);
+  --vll-danger: var(--text-error);
+  --vll-success: var(--text-success);
+  --vll-warning: var(--text-warning);
+}
+
+/* --- tag suggestion chips (in the add/edit modal) --- */
+.vll-tag-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 14px;
+  padding-left: 2px;
+}
+.vll-tag-suggest-label {
+  color: var(--vll-text-muted);
+  font-size: 0.78em;
+}
+.vll-tag-chip {
+  --vll-tag-hue: 220;
+  font-size: var(--font-ui-smaller);
+  padding: 2px 10px;
+  border-radius: 999px; /* same pill shape as the tags on the headers */
+  cursor: pointer;
+  box-shadow: none;
+  /* unselected = outline in the tag's colour; selected = the tag as a box shows it */
+  background: transparent;
+  border: 1px solid hsl(var(--vll-tag-hue) 55% 30% / 0.5);
+  color: hsl(var(--vll-tag-hue) 55% 30%);
+}
+.theme-dark .vll-tag-chip {
+  border-color: hsl(var(--vll-tag-hue) 70% 82% / 0.5);
+  color: hsl(var(--vll-tag-hue) 70% 82%);
+}
+.vll-tag-chip.is-selected {
+  background: hsl(var(--vll-tag-hue) 60% 90%);
+  border-color: transparent;
+}
+.theme-dark .vll-tag-chip.is-selected {
+  background: hsl(var(--vll-tag-hue) 28% 25%);
+}
+
+/* --- bulk add modal --- */
+.vll-bulk-help {
+  color: var(--vll-text-muted);
+  font-size: var(--font-ui-smaller);
+  margin: -4px 0 10px;
+}
+.vll-bulk-row {
+  display: block;
+}
+.vll-bulk-row .setting-item-control {
+  width: 100%;
+  padding-top: 8px;
+}
+.vll-bulk-input {
+  width: 100%;
+  min-height: 160px;
+  resize: vertical;
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+}
+
+/* ==========================================================================
+   Tag manager — gear button at the end of the "Popular:" chip row.
+   ========================================================================== */
+.vll-tag-manage {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 4px 8px;
+  border-radius: var(--radius-s);
+  border: none;
+  background: transparent;
+  color: var(--vll-text-muted);
+  cursor: pointer;
+}
+.vll-tag-manage:hover {
+  color: var(--vll-text);
+  background: var(--vll-bg-hover);
+}
+
+/* "Show all (N)" toggle for the Popular chip row */
+.vll-tag-suggest:not(.is-expanded) .vll-chip-overflow {
+  display: none;
+}
+.vll-tag-more {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--vll-accent-text);
+  cursor: pointer;
+  font-size: var(--font-ui-smaller);
+  padding: 2px 6px;
+}
+.vll-tag-more:hover {
+  text-decoration: underline;
+}
+
+/* Inline field feedback in the add/edit link form */
+.vll-field-error,
+.vll-field-warn {
+  font-size: var(--font-ui-smaller);
+  margin: 2px 0 6px 2px;
+}
+.vll-field-error {
+  color: var(--vll-danger);
+}
+.vll-field-warn {
+  color: var(--vll-warning);
+}
+
+/* ==========================================================================
+   Manage tags modal — swatches-first colour drawer + explicit rename.
+   ========================================================================== */
+.vll-hidden {
+  display: none !important;
+}
+.vll-manage-tags-modal {
+  width: min(560px, 92vw);
+}
+.vll-mt-helper {
+  color: var(--vll-text-muted);
+  font-size: var(--font-ui-smaller);
+  margin: 4px 0 8px;
+}
+.vll-mt-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.vll-mt-filter-icon {
+  display: flex;
+  color: var(--vll-text-muted);
+}
+.vll-mt-filter-input {
+  flex: 1;
+}
+.vll-mt-list {
+  margin-top: 4px;
+}
+.vll-tag-row {
+  padding: 8px 6px;
+  border-radius: var(--radius-s);
+}
+.vll-tag-row:hover {
+  background: var(--vll-bg-hover);
+}
+.vll-tag-row-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+/* Fixed-width columns so every row's usage / rename field line up vertically. */
+.vll-mt-chip {
+  flex: 0 0 132px;
+  max-width: 132px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  border: none;
+  box-shadow: none;
+  justify-content: flex-start;
+}
+.vll-mt-chip-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.vll-mt-caret {
+  display: flex;
+  flex: none;
+  transition: transform 180ms ease;
+}
+.vll-mt-caret.is-open {
+  transform: rotate(180deg);
+}
+.vll-mt-usage {
+  color: var(--vll-text-muted);
+  font-size: var(--font-ui-smaller);
+  flex: 0 0 52px;
+}
+.vll-mt-rename {
+  flex: 1 1 auto;
+  min-width: 90px;
+}
+.vll-mt-rename-btn {
+  flex: none;
+}
+.vll-mt-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--vll-danger);
+  font-size: var(--font-ui-smaller);
+  margin: 4px 0 0 4px;
+}
+.vll-mt-error-icon {
+  display: flex;
+}
+
+/* colour drawer */
+.vll-mt-drawer {
+  display: none;
+  margin-top: 8px;
+  padding: 12px;
+  background: var(--vll-bg-box);
+  border-radius: var(--radius-m);
+}
+.vll-mt-drawer.is-open {
+  display: block;
+  animation: vll-fade-in 180ms ease;
+}
+@keyframes vll-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.vll-mt-drawer-label {
+  color: var(--vll-text-muted);
+  font-size: var(--font-ui-smaller);
+  margin-bottom: 6px;
+}
+/* Swatches + "Custom color" toggle on one line. */
+.vll-mt-swatch-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.vll-mt-swatch-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+.vll-mt-swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  padding: 0;
+  cursor: pointer;
+  box-shadow: none;
+  /* The tag as a box draws it: its fill, ringed in its text colour, so the dot predicts the chip. */
+  background: hsl(var(--vll-tag-hue) 60% 90%);
+  border: 2px solid hsl(var(--vll-tag-hue) 55% 30%);
+}
+.theme-dark .vll-mt-swatch {
+  background: hsl(var(--vll-tag-hue) 28% 25%);
+  border-color: hsl(var(--vll-tag-hue) 70% 82%);
+}
+.vll-mt-swatch.is-selected {
+  box-shadow: 0 0 0 2px var(--vll-bg-box), 0 0 0 4px var(--vll-accent);
+}
+.vll-mt-custom-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  white-space: nowrap;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--vll-text-muted);
+  cursor: pointer;
+  padding: 4px 6px;
+  font-size: var(--font-ui-smaller);
+}
+.vll-mt-custom-toggle:hover {
+  color: var(--vll-text);
+}
+.vll-mt-custom-toggle .vll-mt-caret.is-open,
+.vll-mt-custom-toggle.is-open .vll-mt-caret {
+  transform: rotate(90deg);
+}
+.vll-mt-ring-wrap {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-top: 10px;
+  flex-wrap: wrap;
+}
+.vll-mt-ring {
+  position: relative;
+  width: 116px;
+  height: 116px;
+  border-radius: 50%;
+  cursor: pointer;
+  touch-action: none;
+  flex: none;
+  background: conic-gradient(
+    hsl(0, 65%, 55%),
+    hsl(30, 65%, 55%),
+    hsl(60, 65%, 55%),
+    hsl(90, 65%, 55%),
+    hsl(120, 65%, 55%),
+    hsl(150, 65%, 55%),
+    hsl(180, 65%, 55%),
+    hsl(210, 65%, 55%),
+    hsl(240, 65%, 55%),
+    hsl(270, 65%, 55%),
+    hsl(300, 65%, 55%),
+    hsl(330, 65%, 55%),
+    hsl(360, 65%, 55%)
+  );
+}
+.vll-mt-ring::after {
+  content: "";
+  position: absolute;
+  inset: 26px;
+  border-radius: 50%;
+  background: var(--vll-bg-box);
+}
+.vll-mt-ring:focus-visible {
+  box-shadow: 0 0 0 2px var(--vll-border-strong);
+}
+.vll-mt-ring-arm {
+  position: absolute;
+  inset: 0;
+  transform: rotate(calc(var(--vll-mt-hue, 0) * 1deg));
+  pointer-events: none;
+  z-index: 1;
+}
+.vll-mt-ring-knob {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  margin-left: -9px;
+  border-radius: 50%;
+  background: hsl(var(--vll-mt-hue, 0), 65%, 55%);
+  /* deliberate hardcode: white halo + dark outline stays visible on every ring segment */
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+.vll-mt-ring-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.vll-mt-readout {
+  color: var(--vll-text-muted);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+}
+/* Undo / Save — colour commits only on Save */
+.vll-mt-drawer-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.vll-mt-undo {
+  cursor: pointer;
+}
+.vll-mt-undo:disabled,
+.vll-mt-save:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.vll-mt-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 16px;
+  color: var(--vll-text-muted);
+}
+.vll-mt-empty-icon svg {
+  width: 28px;
+  height: 28px;
+  opacity: 0.7;
+}
+.vll-mt-empty-sub {
+  font-size: var(--font-ui-smaller);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vll-mt-drawer.is-open {
+    animation: none;
+  }
+  .vll-mt-caret,
+  .vll-mt-custom-toggle .vll-mt-caret {
+    transition: none;
+  }
+}
+/* === End modals === */
+
+/* ==========================================================================
+   Refresh preview — hover affordance on the preview slot (OG card + states).
+   ========================================================================== */
+.vll-slot {
+  position: relative;
+}
+.vll-root .vll-refresh-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--vll-line);
+  background: var(--vll-bg-box);
+  color: var(--vll-text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.vll-slot:hover .vll-refresh-btn,
+.vll-refresh-btn:focus-visible {
+  opacity: 1;
+}
+.vll-root .vll-refresh-btn:hover {
+  color: var(--vll-text);
+  background: var(--vll-bg-hover);
+}
+
+/* ==========================================================================
+   Responsive — narrow block (split pane / mobile). Driven by the block's own
+   width via the container on .vll-root.
+   ========================================================================== */
+@container (max-width: 480px) {
+  /* OG card stacks: image on top, full width. */
+  .vll-card {
+    flex-direction: column;
+  }
+  .vll-card-img {
+    width: 100%;
+    height: 120px;
+  }
+}
+
+/* ==========================================================================
+   Link Library — outer frame wrapping several Link Boxes, with master
+   Add / Expand All / Collapse All. Inner boxes keep their own chrome.
+   ========================================================================== */
+/* Surface (bg / border / radius / skin) comes from .vll-block so the outer frame
+   tracks the active skin — same panel colour as the inner boxes. */
+.vll-lib {
+  padding: 12px 14px;
+}
+/* But strip the per-box ornaments (corner brackets, grid, glow) from the OUTER
+   frame so they don't nest around the whole library. Ties the skin selectors on
+   specificity and wins by source order (this block is after the skins). */
+.vll-root .vll-lib.vll-block {
+  background-color: var(--vll-bg-frame);
+  background-image: none;
+  border-radius: var(--vll-radius-frame);
+  box-shadow: none;
+}
+.vll-root .vll-lib.vll-block::before,
+.vll-root .vll-lib.vll-block::after {
+  content: none;
+}
+/* A band across the top of the frame: the negative margins undo the frame's 12px / 14px
+   padding so the line underneath reaches both edges; 16px above and below the title; the first
+   box's own 14px margin puts it 14px under the line. The 9px gap matches a box header's gap
+   between its title and count. */
+.vll-lib-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin: -12px -14px 0;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--vll-line);
+}
+/* Title renders like a Link Box title (.vll-title) — bold text, no accent pill. */
+.vll-lib-title {
+  font-family: var(--vll-font-title);
+  font-weight: var(--vll-title-weight);
+  font-size: var(--font-ui-large);
+  color: var(--vll-text-head);
+}
+.vll-lib-title--editable {
+  cursor: text;
+  border-radius: 4px;
+  padding: 0 3px;
+  margin: 0 -3px;
+}
+.vll-lib-title--editable:hover {
+  background: var(--vll-bg-hover);
+}
+/* Master Expand all / Collapse all: the same icon buttons (.vll-icon-btn) and gap as a box
+   header's icon group. */
+.vll-lib-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+.vll-lib-body {
+  display: flex;
+  flex-direction: column;
+}
+/* The space between boxes is each box's own top margin, not the flex `gap`: a box being dragged
+   leaves a gap element that copies this margin and folds it away smoothly (drag.ts), where a
+   flex gap would add 14px around every gap element and snap back when it goes. Child combinator
+   on purpose: a drag's card copies the classes of its block's root, which inside a library is
+   the .vll-lib-box itself — a bare `.vll-lib-box` rule would push every card 14px down. */
+.vll-lib-body > .vll-lib-box {
+  margin-top: 14px;
+}
+.vll-lib-empty {
+  margin-top: 14px;
+  color: var(--vll-text-muted);
+  font-size: var(--font-ui-smaller);
+  padding: 16px;
+  text-align: center;
+}
+
+/* === Settings previews (spec Part 4) ===
+   The panel under a setting: its own fixed colours per mode (it sits on Obsidian's settings
+   page, outside every .vll-root), the label above the sample and the note line below it.
+   The red ring marks the part a setting changes; selfcheck holds the label and the note at
+   4.5:1 and the ring at 3:1 on the panel. */
+.vll-setting-preview {
+  --vll-pv-panel: #f3f3f6;
+  --vll-pv-label: #5c5f6e;
+  --vll-pv-note: #b4232a;
+  margin: 10px 0 4px;
+  padding: 10px 12px 12px;
+  border-radius: 8px;
+  background: var(--vll-pv-panel);
+}
+body.theme-dark .vll-setting-preview {
+  --vll-pv-panel: #25252e;
+  --vll-pv-label: #a6a8b8;
+  --vll-pv-note: #ff8a8e;
+}
+/* Inside Obsidian's setting row, on a line of its own under the name, description and control.
+   The info's zero basis keeps a long description from pushing the control onto a line of its
+   own once the row may wrap; the control not growing leaves the info the width it has in a
+   row without a preview. */
+.setting-item.vll-setting-with-preview {
+  flex-wrap: wrap;
+}
+.vll-setting-with-preview > .setting-item-info {
+  flex-basis: 0;
+}
+.vll-setting-with-preview > .setting-item-control {
+  flex-grow: 0;
+}
+.vll-setting-with-preview > .vll-setting-preview {
+  box-sizing: border-box;
+  flex: 0 0 100%;
+  width: 100%;
+}
+/* A note's text font, line height and size, not the settings page's: the sample must look as it
+   does in a note (spec Part 4: no drift from the real look). */
+.vll-pv-sample {
+  font-family: var(--font-text);
+  font-size: var(--font-text-size);
+  line-height: var(--line-height-normal);
+}
+.vll-pv-label {
+  margin-bottom: 10px;
+  color: var(--vll-pv-label);
+  font-family: var(--font-monospace);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.vll-pv-note {
+  margin: 10px 0 0 2px;
+  color: var(--vll-pv-note);
+  font-size: var(--font-ui-smaller);
+  font-weight: 600;
+}
+.vll-pv--theme .vll-lib,
+.vll-pv--collapse .vll-lib,
+.vll-pv--status .vll-status-dots,
+.vll-pv--status .vll-status,
+.vll-pv--live .vll-live-btn,
+.vll-pv--tags .vll-tags {
+  outline: 2px solid #e5484d;
+  outline-offset: 2px;
+}

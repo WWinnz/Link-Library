@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Build output
+main.js
+main.js.map
+*.js.map
+
+# Obsidian plugin local runtime data (OG cache / settings)
+data.json
+
+# UI harness (scripts/harness/README.md): build output and local copies of Obsidian's and
+# community themes' CSS, which are not ours to commit
+scripts/harness/bundle.js
+scripts/harness/icons.js
+scripts/harness/obsidian-app.css
+scripts/harness/themes/
+scripts/harness/shots/
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Env
+.env
+.env.local
