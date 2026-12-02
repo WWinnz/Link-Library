@@ -2,6 +2,8 @@
 
 Turn a code block into a link library: boxes of web links with preview cards, tags, drag and drop, and reading status.
 
+![A Link Library with boxes, a Mini-Group, tags, and a reading status on every link](images/hero.png)
+
 Everything lives in the note. A `link-library` code block holds the links as JSON, the plugin draws it as a box you can work with, and every change you make in the box is written back into that same block. There is no database and no hidden copy of your links.
 
 Desktop only.
@@ -11,6 +13,8 @@ Desktop only.
 1. Open the command palette and run **Insert link box** (one box) or **Insert library** (a frame that holds several boxes).
 2. Use **Add Link** on the box header to add one link or many at once, or click **Paste Link** and press Cmd/Ctrl+V. You can also drop a URL on **Paste Link**.
 3. Open a link's row to see its preview card. Hover a row for a quick preview.
+
+![Click Paste Link, press Cmd+V, and two new links appear in the box with their site icons](images/paste-links.gif)
 
 ## What you can do
 
@@ -33,6 +37,8 @@ Desktop only.
 - In a Link Library, drag a box by its header while every box of that library is folded.
 - Esc cancels a drag.
 
+![A link dragged from one box into a Mini-Group of another box; the counts on both headers update](images/drag-and-drop.gif)
+
 **Picking several links**
 
 - Cmd/Ctrl+click the empty part of a row to pick it. Drag one picked link to move them all, or use the trash icon on a picked row to delete them all.
@@ -46,6 +52,8 @@ Desktop only.
 
 Turn on **Learning status** in the settings to give every link a status: In progress, Extracted, Done or Archived. Click a link's status to move it to the next one. Box and Mini-Group headers show how many links have each status. Turning the setting off only hides statuses; the ones saved in your notes stay and come back when you turn it on again.
 
+![A link's status clicked from In progress to Extracted to Done, then a row opened to show its preview card](images/status-and-preview.gif)
+
 **Deleting**
 
 Every delete (a link, several links, a Mini-Group, a box) asks for confirmation first.
@@ -53,6 +61,8 @@ Every delete (a link, several links, a Mini-Group, a box) asks for confirmation 
 ## Settings
 
 Each setting shows a live preview of the part of a box it changes, ringed in red and drawn in your current theme. The previews use made-up links: they never connect to the internet and never change a note.
+
+![The plugin's settings tab, with a live preview under the Theme and Learning status settings](images/settings.png)
 
 | Setting | What it does |
 |---|---|
