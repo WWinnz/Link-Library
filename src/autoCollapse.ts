@@ -68,6 +68,18 @@ export interface AutoChain {
 }
 
 const NONE: AutoChain = { box: null, miniGroup: null };
+
+/**
+ * What the open chain calls a folding section: a Mini-Group by its name, a status section (Sort by
+ * Learning status) as `status:<id>`. A status section carries no `data-subgroup`: paste and drag read
+ * that as a Mini-Group to put links in.
+ * ponytail: a Mini-Group literally named "status:done" would share a key with that section; both are
+ * never drawn in one box at once (a box shows one view), so the clash can't show.
+ */
+export function sectionKey(sec: HTMLElement): string | null {
+  if (sec.dataset.subgroup !== undefined) return sec.dataset.subgroup;
+  return sec.dataset.status !== undefined ? `status:${sec.dataset.status}` : null;
+}
 const sameChain = (a: AutoChain, b: AutoChain) => a.box === b.box && a.miniGroup === b.miniGroup;
 
 /** A write that moves what the pointer is on (main.ts applies it to the stored chain first). */
@@ -208,9 +220,11 @@ export function attachAutoCollapse(opts: {
   let timer = 0;
 
   // A modal holds everything still, except the one this block sits in (the Settings window
-  // holds the Auto collapse preview, spec Part 4).
+  // holds the Auto collapse preview, spec Part 4). So does a link's tag picker (linkTagPicker.ts): it
+  // sits on the body, outside the block, and the pointer on it must not fold the box under it.
   const busy = () =>
     doc.body.hasClass("vll-grabbing") ||
+    !!doc.body.querySelector(":scope > .vll-tag-picker") ||
     Array.from(doc.body.querySelectorAll(":scope > .modal-container")).some((m) => !m.contains(root)) ||
     (isTextField(doc.activeElement) && root.contains(doc.activeElement));
 
@@ -222,7 +236,7 @@ export function attachAutoCollapse(opts: {
     const i = boxes.findIndex((b) => b.el.contains(el));
     if (i < 0) return NONE;
     const sec = el.closest<HTMLElement>(".vll-subgroup");
-    return { box: i, miniGroup: sec && boxes[i].el.contains(sec) ? sec.dataset.subgroup ?? null : null };
+    return { box: i, miniGroup: sec && boxes[i].el.contains(sec) ? sectionKey(sec) : null };
   };
 
   // Mini-Groups: open = the class; a fold in motion keeps the class until it ends.
@@ -259,7 +273,8 @@ export function attachAutoCollapse(opts: {
     let miniGroup: string | null = null;
     if (box !== null) {
       const open = Array.from(boxes[box].el.querySelectorAll<HTMLElement>(".vll-subgroup")).filter(mgOpen);
-      miniGroup = (open.find((s) => s.dataset.subgroup === current.miniGroup) ?? open[0])?.dataset.subgroup ?? null;
+      const first = open.find((s) => sectionKey(s) === current.miniGroup) ?? open[0];
+      miniGroup = first ? sectionKey(first) : null;
     }
     return { box, miniGroup };
   };
@@ -334,12 +349,12 @@ export function attachAutoCollapse(opts: {
     const target = next.box === null ? undefined : boxes[next.box];
     const mgChanges = target
       ? Array.from(target.el.querySelectorAll<HTMLElement>(".vll-subgroup")).filter(
-          (sec) => mgOpen(sec) !== (sec.dataset.subgroup === next.miniGroup)
+          (sec) => mgOpen(sec) !== (sectionKey(sec) === next.miniGroup)
         )
       : [];
     beginComp([...boxChanges.map((i) => boxes[i].el), ...mgChanges]);
     for (const i of boxChanges) boxes[i].open(next.box === i, animate);
-    for (const sec of mgChanges) setMiniGroup(sec, sec.dataset.subgroup === next.miniGroup, animate);
+    for (const sec of mgChanges) setMiniGroup(sec, sectionKey(sec) === next.miniGroup, animate);
     runComp(animate);
     const changed = !sameChain(next, current);
     current = next;

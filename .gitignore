@@ -13,6 +13,7 @@ data.json
 # community themes' CSS, which are not ours to commit
 scripts/harness/bundle.js
 scripts/harness/icons.js
+scripts/harness/icons-all.js
 scripts/harness/obsidian-app.css
 scripts/harness/themes/
 scripts/harness/shots/

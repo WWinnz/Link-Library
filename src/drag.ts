@@ -292,7 +292,7 @@ function lift(p: Press): void {
 
   const card: Card = {
     float,
-    gap: p.doc.createElement("div"),
+    gap: spot.parent.createDiv({ cls: GAP }), // moved right after the item below
     spot,
     dying: new Set(),
     h,
@@ -311,7 +311,6 @@ function lift(p: Press): void {
     hold: null,
     landing: false
   };
-  card.gap.className = GAP;
   // The gap starts as exactly the room the item took — its margins too (a Mini-Group, a library
   // box), else the list would close up by that margin for a frame as the item hides.
   card.gap.style.height = `${r.height}px`;
@@ -322,9 +321,8 @@ function lift(p: Press): void {
   morph(p, card.gap, card.h, card.mt, card.mb, GAP_MS);
   // The others fold away where they are: each leaves a space that closes, so the rows glide shut.
   for (const [o, oh] of others) {
-    if (oh > 0) {
-      const g = p.doc.createElement("div");
-      g.className = GAP;
+    const g = oh > 0 ? o.parentElement?.createDiv({ cls: GAP }) : undefined;
+    if (g) {
       g.style.height = `${oh}px`;
       o.after(g);
       fold(p, card, g);
@@ -415,8 +413,7 @@ function place(p: Press, c: Card, spot: Spot): void {
   const g = c.gap;
   if (g.parentElement === spot.parent && (nextItem(g) === spot.before || g.nextElementSibling === spot.before)) return;
   fold(p, c, g);
-  const gap = p.doc.createElement("div");
-  gap.className = GAP;
+  const gap = spot.parent.createDiv({ cls: GAP });
   spot.parent.insertBefore(gap, spot.before);
   morph(p, gap, c.h, c.mt, c.mb, GAP_MS);
   c.gap = gap;
@@ -474,9 +471,8 @@ function release(p: Press, c: Card, ok: boolean): void {
   // Nothing changes: the others of a multi-selection open back up where they were.
   if (!commit) {
     for (const [o, oh] of c.others) {
-      if (!oh) continue;
-      const g = p.doc.createElement("div");
-      g.className = `${GAP} is-dying`;
+      const g = oh ? o.parentElement?.createDiv({ cls: `${GAP} is-dying` }) : undefined;
+      if (!g) continue;
       o.before(g);
       morph(p, g, oh, 0, 0, LAND_MS);
       c.dying.add(g);

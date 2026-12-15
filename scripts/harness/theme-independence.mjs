@@ -16,8 +16,8 @@ const PARTS = {
   miniGroupTitle: [".vll-subgroup-title", "color"],
   addLink: [".vll-paste-section", "border-top-color"],
   addLinkText: [".vll-paste-title", "color"],
-  pillText: [".vll-status--in-progress", "color"],
-  pillFill: [".vll-status--in-progress", "background-image"],
+  pillText: [".vll-status.vll-st--blue", "color"], // In progress (the colour classes since Part 1, 2026-12-13)
+  pillFill: [".vll-status.vll-st--blue", "background-image"],
   tagText: [".vll-head .vll-tag", "color"],
   tagFill: [".vll-head .vll-tag", "background-color"],
   // <button> / <input> elements, which Obsidian and themes style on their own

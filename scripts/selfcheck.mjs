@@ -21,10 +21,18 @@ const dir = mkdtempSync(path.join(tmpdir(), "vll-selfcheck-"));
 const outFile = path.join(dir, "linkOps.mjs");
 writeFileSync(outFile, result.outputFiles[0].text);
 const {
-  moveLinks, moveLinksAcross, reorderBoxes, librarySummary, linksToUrlList, parsePasteLinks, isWebUrl, normalizeUrl,
-  getGroupTags, setGroupTags, renameSubgroupTags, allGroupTags, renameTagInGroups,
-  statusOf, nextStatus, cycleLinkStatus, ungroupedIndices, countStatuses, withoutLines, linkLibraryBlockAt, webMediaOnly
+  moveLinks, moveLinksAcross, reorderBoxes, librarySummary, linksToUrlList, isWebUrl, normalizeUrl,
+  getGroupTags, setGroupTags, renameSubgroupTags, allGroupTags, renameTagInGroups, withLinkTag, linkTagFromTyped, allTagsInBox, prettyUrl, withLinkStatus,
+  statusOf, nextStatusId, cycleLinkStatus, ungroupedIndices, countStatuses, withoutLines, linkLibraryBlockAt, webMediaOnly,
+  BUILTIN_STATUSES, readStatusList, readDefaultStatus, withNewLinkStatus,
+  slugStatusId, newStatusId, noteStatusUse, deleteStatusInNote, sortedByStatus, withGroupBy, statusSections, remapBoxKeys,
+  readOnlyLinks, readSomeLinks, readLinkLine, notLinkNotice, sameLinkKey, linkPlaces, placeLabel, splitDuplicates,
+  pasteSummary, addButton, shortPlace, addedNotice, pickRange, isScrollJump,
+  tagColours, hueHex, hueName, toneOf,
+  commitTypedTags, matchingTags, renamePicked, mergeTarget, tagPlaces,
+  fenceRe, fenceOrdinalAt, applyGroupTagsInNote
 } = await import(outFile);
+const BUILT = BUILTIN_STATUSES; // today's four statuses, the list every status check below reads
 
 // schema.ts too — serializeFence's compact-when-large branch decides the stored
 // format that keeps a big fence rendering in Live Preview, so it's worth guarding.
@@ -72,7 +80,7 @@ const { chainAfter } = await import(autoFile);
 const guardBuild = esbuild.buildSync({
   stdin: {
     contents:
-      'export { cursorGuard } from "./src/cursorGuard";\nexport { EditorState, EditorSelection } from "@codemirror/state";',
+      'export { cursorGuard } from "./src/cursorGuard";\nexport { isFileLoad } from "./src/fileLoad";\nexport { EditorState, EditorSelection } from "@codemirror/state";',
     resolveDir: process.cwd(),
     loader: "ts"
   },
@@ -84,7 +92,7 @@ const guardBuild = esbuild.buildSync({
 });
 const guardFile = path.join(dir, "cursorGuard.mjs");
 writeFileSync(guardFile, guardBuild.outputFiles[0].text);
-const { cursorGuard, EditorState, EditorSelection } = await import(guardFile);
+const { cursorGuard, isFileLoad, EditorState, EditorSelection } = await import(guardFile);
 
 // Every check runs even after a failure, so one run shows everything that is broken.
 let passed = 0;
@@ -107,6 +115,19 @@ const moveLink = (links, fromIndex, targetSubgroup, beforeIndex) => moveLinks(li
 const moveLinkAcross = (boxes, fromBox, fromIndex, toBox, toSubgroup, beforeIndex) =>
   moveLinksAcross(boxes, fromBox, [fromIndex], toBox, toSubgroup, beforeIndex);
 const L = (url, subgroup) => (subgroup === undefined ? { url } : { url, subgroup });
+
+// The scroll anchor (scrollAnchor.ts) is taken only by Obsidian loading the saved text into the editor:
+// one doc change tagged userEvent "set" (seen over CDP 2026-12-13). A keystroke, another plugin's edit
+// or a selection move must not take it (review of c3b3c10, Important 1).
+check("isFileLoad: only a document change tagged 'set' takes the scroll anchor", () => {
+  const s = EditorState.create({ doc: "a\nb" });
+  const change = { changes: { from: 0, insert: "x" } };
+  assert.equal(isFileLoad([s.update({ ...change, userEvent: "set" })]), true);
+  assert.equal(isFileLoad([s.update({ ...change, userEvent: "input.type" })]), false);
+  assert.equal(isFileLoad([s.update(change)]), false);
+  assert.equal(isFileLoad([s.update({ selection: { anchor: 1 }, userEvent: "set" })]), false); // no change
+  assert.equal(isFileLoad([s.update({ ...change, userEvent: "input.type" }), s.update({ ...change, userEvent: "set" })]), true);
+});
 
 check("moveLink: same-list reorder, move first to the end", () => {
   const next = moveLink([L("a"), L("b"), L("c")], 0, undefined, null);
@@ -243,48 +264,200 @@ check("linksToUrlList: one URL per line", () => {
   );
 });
 
-check("parsePasteLinks: single plain url and bare domain", () => {
-  const r1 = parsePasteLinks("https://example.com");
-  assert.equal(r1.links.length, 1);
-  assert.equal(r1.links[0].url, "https://example.com");
-
-  const r2 = parsePasteLinks("github.com/someone");
-  assert.equal(r2.links.length, 1);
-  assert.equal(r2.links[0].url, "https://github.com/someone");
-});
-
-check("parsePasteLinks: markdown link format", () => {
-  const r = parsePasteLinks("[Obsidian](https://obsidian.md)");
-  assert.equal(r.links.length, 1);
-  assert.equal(r.links[0].url, "https://obsidian.md");
-  assert.equal(r.links[0].label, "Obsidian");
-});
-
-check("parsePasteLinks: pipe format is URL | Label; an old third column (per-link tags) is ignored, not stored", () => {
-  const r = parsePasteLinks("https://news.ycombinator.com | Hacker News | tech, news");
+check("readOnlyLinks: URL | Label; an old third column (per-link tags) is ignored, not stored", () => {
+  const r = readOnlyLinks("https://news.ycombinator.com | Hacker News | tech, news");
   assert.deepEqual(r.links, [{ url: "https://news.ycombinator.com", label: "Hacker News" }]);
 });
 
-check("parsePasteLinks: multiple lines with valid links and non-links", () => {
-  const text = `https://a.com
-not a valid link here
-[B Site](https://b.com)
-c.org/doc | C
-random text file.pdf`;
-  const r = parsePasteLinks(text);
-  assert.equal(r.links.length, 3);
-  assert.equal(r.links[0].url, "https://a.com");
-  assert.equal(r.links[1].url, "https://b.com");
-  assert.equal(r.links[1].label, "B Site");
-  assert.equal(r.links[2].url, "https://c.org/doc");
-  assert.equal(r.links[2].label, "C");
-  assert.equal(r.skipped, 2);
+// Paste where the pointer is (spec 2026-12-06): "only links", the same-link key, and the duplicate split.
+check("readOnlyLinks: every line format is a link", () => {
+  const S = String.fromCharCode(0x2028);
+  const r = readOnlyLinks(`- <https://a.com/>\r* https://b.com/${S}1. c.com/x | C\n- [ ] [D](https://d.com)\n+ [x] www.e.com\n  \n`);
+  assert.deepEqual(r.links.map((l) => l.url), ["https://a.com/", "https://b.com/", "https://c.com/x", "https://d.com", "https://www.e.com"]);
+  assert.equal(r.links[2].label, "C"); assert.equal(r.links[3].label, "D");
+});
+check("readOnlyLinks: prose with a URL is mixed; the first bad line comes back", () => {
+  assert.deepEqual(readOnlyLinks("https://obsidian.md/\nRead this later: https://obsidian.md/ it is good"), { bad: "Read this later: https://obsidian.md/ it is good" });
+  assert.deepEqual(readOnlyLinks("  \n \r\n"), { bad: "" });
+  assert.deepEqual(readOnlyLinks(""), { bad: "" });
+});
+check("notLinkNotice: cut to 40 characters; no text has its own line", () => {
+  assert.equal(notLinkNotice("Read this later: https://obsidian.md/ it is good"), 'Link Library: nothing added. This line is not a link: "Read this later: https://obsidian.md/ it…"');
+  assert.equal(notLinkNotice("short"), 'Link Library: nothing added. This line is not a link: "short"');
+  assert.equal(notLinkNotice(""), "Link Library: nothing added. Only web links can be pasted here, one per line.");
+});
+check("readLinkLine: Markdown links whose title has brackets or parentheses (real tab titles)", () => {
+  const cases = [
+    ["[[Bug]: crash on start · org/repo](https://github.com/org/repo/issues/1)", "https://github.com/org/repo/issues/1", "[Bug]: crash on start · org/repo"],
+    ["[\\[Bug\\]: escaped](https://github.com/o/r/issues/2)", "https://github.com/o/r/issues/2", "[Bug]: escaped"],
+    ["[[1706.03762] Attention Is All You Need](https://arxiv.org/abs/1706.03762)", "https://arxiv.org/abs/1706.03762", "[1706.03762] Attention Is All You Need"],
+    ["[Foo (bar) - Wikipedia](https://en.wikipedia.org/wiki/Foo_(bar))", "https://en.wikipedia.org/wiki/Foo_(bar)", "Foo (bar) - Wikipedia"]
+  ];
+  for (const [line, url, label] of cases) assert.deepEqual(readLinkLine(line), { url, label }, line);
+  assert.equal(readLinkLine("[a](https://a.com) and [b](https://b.com)"), null, "two links on one line are not one link");
+});
+check("readLinkLine: a typed http(s):// host needs no dot (home lab, intranet); a bare word does; other schemes never", () => {
+  for (const u of ["http://homeassistant:8123", "http://nas:5000/photo", "http://router/", "http://[::1]:8080/"]) assert.equal(readLinkLine(u)?.url, u, u);
+  assert.deepEqual(readLinkLine("https://intranet/wiki | Wiki"), { url: "https://intranet/wiki", label: "Wiki" });
+  assert.equal(readLinkLine("intranet"), null);
+  for (const bad of ["javascript:alert(1)", "file:///etc/passwd", "data:text/html,x", "[x](javascript:alert(1))", "<javascript:alert(1)>", "ftp://a.com"])
+    assert.equal(readLinkLine(bad), null, bad);
+});
+// Deferred minor M3 (2026-12-09): a copied file name pasted under the pointer became a link
+// (README.md → https://README.md). .md is also a real domain (obsidian.md), so no list of file
+// endings can tell them apart: under the pointer, a line with no http(s):// needs www. or a path.
+check("readOnlyLinks: without http(s)://, only www.… or host/path is a link, so a file name never is", () => {
+  for (const t of ["README.md", "notes.txt", "main.ts", "obsidian.md", "example.com", "README.md:12", "localhost:3000",
+    "./README.md", "../docs/a.md", "src/main.ts", "notes/README.md", "- README.md"])
+    assert.deepEqual(readOnlyLinks(t), { bad: t }, t);
+  assert.deepEqual(readOnlyLinks("github.com/x\nwww.example.com\nexample.com/ | Ex\nhttps://obsidian.md\nhttp://nas:5000").links,
+    [{ url: "https://github.com/x" }, { url: "https://www.example.com" }, { url: "https://example.com/", label: "Ex" }, { url: "https://obsidian.md" }, { url: "http://nas:5000" }]);
+});
+check("readSomeLinks (the Add Link dialog, typed on purpose): a bare host still counts; ./path never does", () => {
+  const r = readSomeLinks("example.com\nobsidian.md\n./README.md\n../a.md");
+  assert.deepEqual([r.links.map((l) => l.url), r.skipped], [["https://example.com", "https://obsidian.md"], 2]);
+});
+check("readSomeLinks: good lines kept, bad ones counted", () => {
+  const r = readSomeLinks("https://a.com\nnot a link\n[B](https://b.com)");
+  assert.deepEqual([r.links.length, r.skipped], [2, 1]);
+});
+check("sameLinkKey: scheme, www., trailing /, #part are the same; ?part and path case differ", () => {
+  const k = sameLinkKey;
+  assert.equal(k("http://example.com/a"), k("https://www.example.com/a/#top"));
+  assert.equal(k("https://example.com"), k("https://example.com/"));
+  assert.equal(k("https://EXAMPLE.com/a"), k("https://example.com/a"));
+  assert.notEqual(k("https://youtube.com/watch?v=1"), k("https://youtube.com/watch?v=2"));
+  assert.notEqual(k("https://example.com/a"), k("https://example.com/A"));
+});
+check("linkPlaces: library and single box, listed Mini-Groups only, malformed fence skipped", () => {
+  const f = (o) => "```link-library\n" + JSON.stringify(o) + "\n```";
+  const text = [f({ title: "Reference", subgroups: ["Videos"], links: [{ url: "https://a.com", subgroup: "Videos" }, { url: "https://b.com", subgroup: "Gone", label: "B" }] }),
+    "```link-library\n{ not json\n```", f({ kind: "library", boxes: [{ links: [{ url: "https://c.com" }] }] })].join("\n\n");
+  assert.deepEqual(linkPlaces("n/Note.md", text), [
+    { note: "n/Note.md", box: "Reference", subgroup: "Videos", url: "https://a.com" },
+    { note: "n/Note.md", box: "Reference", url: "https://b.com", label: "B" },
+    { note: "n/Note.md", library: "Link Library", box: "Untitled box", url: "https://c.com" }
+  ]);
+});
+check("placeLabel: labels on every part; note and library only for another note", () => {
+  assert.equal(placeLabel({ note: "a.md", box: "Reading", subgroup: "ทดสอบ" }, "a.md"), "Box: Reading › Mini-Group: ทดสอบ");
+  assert.equal(placeLabel({ note: "x/05 Showcase.md", library: "Media", box: "Videos" }, "a.md"), "Note: 05 Showcase › Library: Media › Box: Videos");
+  assert.equal(placeLabel({ note: "01 Single box.md", box: "Reference" }, "a.md"), "Note: 01 Single box › Box: Reference");
+});
+check("splitDuplicates: here / elsewhere / fresh, first copy of a repeat, incoming order", () => {
+  const r = splitDuplicates([{ url: "http://www.a.com" }, { url: "https://b.com" }, { url: "https://c.com" }, { url: "https://b.com/" }],
+    [{ url: "https://a.com/", subgroup: "S" }], (key) => (key === "c.com" ? ["X"] : []));
+  assert.deepEqual(r.fresh.map((l) => l.url), ["https://b.com"]);
+  assert.deepEqual(r.here.map((h) => [h.link.url, h.saved.subgroup]), [["http://www.a.com", "S"]]);
+  assert.deepEqual(r.elsewhere.map((e) => [e.link.url, e.places]), [["https://c.com", ["X"]]]);
+});
+// The paste popup as a checklist (Willy picked it 2026-12-09, mockups/duplicate-popup-styles.html).
+check("pasteSummary + addButton: the popup's line under its title, and its button", () => {
+  assert.equal(pasteSummary(1, 1, 1), "1 new, 1 in another box, 1 already here");
+  assert.equal(pasteSummary(9, 2, 1), "9 new, 2 in other boxes, 1 already here");
+  assert.equal(pasteSummary(0, 1, 2), "1 in another box, 2 already here");
+  assert.equal(addButton(0), "Add 0 links");
+  assert.equal(addButton(1), "Add 1 link");
+  assert.equal(addButton(9), "Add 9 links");
 });
 
-check("parsePasteLinks: ignores non-urls", () => {
-  const r = parsePasteLinks("some text without any links");
-  assert.equal(r.links.length, 0);
-  assert.equal(r.skipped, 1);
+// Shift+click on a row (spec 2026-12-11-pick-a-range-and-delete-key-design.md, Willy's Finder example).
+check("pickRange: Shift+click picks from the anchor to the row, like a file list", () => {
+  const order = [5, 3, 9, 1, 7];
+  const sorted = (s) => [...s].sort((a, b) => a - b);
+  assert.deepEqual(sorted(pickRange(order, 3, 1, [])), [1, 3, 9]);
+  assert.deepEqual(sorted(pickRange(order, 1, 3, [])), [1, 3, 9]); // upwards too
+  assert.deepEqual(sorted(pickRange(order, 3, 9, [])), [3, 9]); // a second click from the same anchor shrinks it
+  assert.deepEqual(sorted(pickRange(order, null, 9, [])), [9]); // nothing picked yet: just that row
+  assert.deepEqual(sorted(pickRange(order, 4, 9, [7])), [7, 9]); // anchor no longer on screen
+  assert.deepEqual(sorted(pickRange(order, 3, 1, [7])), [1, 3, 7, 9]); // keeps what was picked before
+  assert.deepEqual(sorted(pickRange(order, 3, 42, [7])), [7]); // a row not on screen
+});
+
+// The scroll net (spec 2026-12-12-scroll-net-and-recorder-design.md): what counts as a jump after a save.
+check("isScrollJump: to the very bottom, from far above, with nobody scrolling", () => {
+  const s = { prevTop: 2636, top: 5440, max: 5440, prevMax: 5440, view: 890, msSinceInput: 9999, msSinceShift: 9999 };
+  assert.equal(isScrollJump(s), true);
+  assert.equal(isScrollJump({ ...s, top: 5439 }), true); // within 2 px of the bottom
+  assert.equal(isScrollJump({ ...s, msSinceInput: 100 }), false); // the user is scrolling
+  assert.equal(isScrollJump({ ...s, msSinceShift: 100 }), false); // Auto collapse moved it on purpose
+  assert.equal(isScrollJump({ ...s, top: 5400 }), false); // not at the bottom
+  assert.equal(isScrollJump({ ...s, prevTop: 5100 }), false); // it was already near the bottom
+  assert.equal(isScrollJump({ ...s, max: 4000, top: 4000 }), false); // the page got shorter: a clamp, not a jump
+});
+check("shortPlace: the note only when it is another note; the library is left to the full path", () => {
+  assert.deepEqual(shortPlace({ note: "x/05 Showcase.md", library: "Learning hub", box: "Web development" }, "a.md"), { note: "05 Showcase", box: "Web development" });
+  assert.deepEqual(shortPlace({ note: "a.md", library: "Media", box: "Tools", subgroup: "CLI" }, "a.md"), { box: "Tools", subgroup: "CLI" });
+});
+// Edit Tags as one field of pills, and the places that carry a tag (spec 2026-12-10).
+check("commitTypedTags: Enter / comma / paste, known spelling, no repeat, the limit", () => {
+  const K = ["Tool", "Knowledge"];
+  assert.deepEqual(commitTypedTags(["Tool"], "Fonts", K), { picked: ["Tool", "Fonts"], left: "" });
+  assert.deepEqual(commitTypedTags(["Tool"], "knowledge", K), { picked: ["Tool", "Knowledge"], left: "" });
+  assert.deepEqual(commitTypedTags([], " a, b ,, c ", []), { picked: ["a", "b", "c"], left: "" });
+  assert.deepEqual(commitTypedTags(["Tool"], "tool", K), { picked: ["Tool"], left: "" });
+  assert.deepEqual(commitTypedTags(["A", "B", "C"], "D", []), { picked: ["A", "B", "C"], left: "D" });
+  assert.deepEqual(commitTypedTags(["A", "B"], "C, D, E", []), { picked: ["A", "B", "C"], left: "D, E" });
+  assert.deepEqual(commitTypedTags(["A"], "   ", []), { picked: ["A"], left: "" });
+});
+check("matchingTags, renamePicked, mergeTarget (a case-only rename is not a merge)", () => {
+  assert.deepEqual(matchingTags(["Tool", "App", "Knowledge"], "O"), ["Tool", "Knowledge"]);
+  assert.deepEqual(matchingTags(["Tool", "App"], ""), ["Tool", "App"]);
+  assert.deepEqual(renamePicked(["Tool", "App"], [["App", "Tool"]]), ["Tool"]);
+  assert.deepEqual(renamePicked(["Tool"], [["Tool", "Tools"], ["Tools", "Kit"]]), ["Kit"]);
+  assert.equal(mergeTarget(["Tool", "App"], "Tool", "app"), "App");
+  assert.equal(mergeTarget(["Tool", "App"], "Tool", "tool"), null);
+  assert.equal(mergeTarget(["Tool", "App"], "Tool", "Kit"), null);
+});
+check("tagPlaces: box and Mini-Group tags of every fence; a malformed fence is skipped", () => {
+  const f = (o) => "```link-library\n" + JSON.stringify(o) + "\n```";
+  const text = [f({ title: "Reading", tags: ["Tool"], subgroups: ["Articles"], subgroupTags: { Articles: ["Tool", "App"] }, links: [] }),
+    "```link-library\n{ broken\n```", f({ kind: "library", boxes: [{ tags: ["App"], links: [] }] })].join("\n\n");
+  assert.deepEqual(tagPlaces("n/Note.md", text), [
+    { tag: "Tool", note: "n/Note.md", box: "Reading" },
+    { tag: "Tool", note: "n/Note.md", box: "Reading", subgroup: "Articles" },
+    { tag: "App", note: "n/Note.md", box: "Reading", subgroup: "Articles" },
+    { tag: "App", note: "n/Note.md", box: "Untitled box" }
+  ]);
+});
+check("fenceOrdinalAt and applyGroupTagsInNote: the box as the note holds it now; a moved box is refused", () => {
+  const f = (o) => "```link-library\n" + JSON.stringify(o) + "\n```";
+  const lib = { kind: "library", boxes: [{ title: "A", tags: ["Old"], links: [] }, { title: "B", links: [] }] };
+  const text = "intro\n\n" + f({ title: "Solo", links: [] }) + "\n\n" + f(lib);
+  assert.equal(fenceOrdinalAt(text, 2), 0);
+  assert.equal(fenceOrdinalAt(text, 6), 1);
+  assert.equal(fenceOrdinalAt(text, 3), -1);
+  // serializeFence pretty-prints a small fence over several lines: read the fences back to compare.
+  const fences = (t) => [...t.matchAll(fenceRe())].map((m) => parseFence(m[1]));
+  const ok = applyGroupTagsInNote(text, { ordinal: 1, boxIndex: 0, title: "A" }, undefined, ["New"]);
+  assert.ok("text" in ok);
+  assert.deepEqual(fences(ok.text)[1].library.boxes[0].tags, ["New"]);
+  assert.equal(ok.text.split("```link-library")[1], text.split("```link-library")[1], "the other fence is untouched");
+  assert.deepEqual(applyGroupTagsInNote(text, { ordinal: 1, boxIndex: 0, title: "B" }, undefined, ["New"]), { error: "the box moved or was removed — reopen the tags and try again" });
+  assert.deepEqual(applyGroupTagsInNote(text, { ordinal: 1, boxIndex: 5, title: "A" }, undefined, ["New"]), { error: "the box moved or was removed — reopen the tags and try again" });
+  const solo = applyGroupTagsInNote(text, { ordinal: 0, boxIndex: null, title: "Solo" }, undefined, ["X"]);
+  assert.ok("text" in solo);
+  assert.deepEqual(fences(solo.text)[0].box.tags, ["X"]);
+});
+check("applyGroupTagsInNote: a block nested in a callout or a list above does not hide the next block (final review I1)", () => {
+  const f = (o) => "```link-library\n" + JSON.stringify(o) + "\n```";
+  const callout = "> [!note]\n> ```link-library\n> " + JSON.stringify({ title: "In callout", links: [] }) + "\n> ```";
+  const list = "- item\n  ```link-library\n  " + JSON.stringify({ title: "In list", links: [] }) + "\n  ```";
+  for (const above of [callout, list]) {
+    const text = above + "\n\n" + f({ title: "Top", tags: ["Old"], links: [] }) + "\n";
+    const line = text.split("\n").indexOf("```link-library");
+    const ord = fenceOrdinalAt(text, line);
+    assert.notEqual(ord, -1, "the top-level block is found");
+    const r = applyGroupTagsInNote(text, { ordinal: ord, boxIndex: null, title: "Top" }, undefined, ["New"]);
+    assert.ok("text" in r, JSON.stringify(r));
+    assert.ok(r.text.startsWith(above + "\n\n```link-library\n"), "the nested block is untouched");
+    assert.deepEqual(parseFence(r.text.split("```link-library\n").pop().split("\n```")[0]).box.tags, ["New"]);
+  }
+});
+check("addedNotice: the same words for every way a link is added", () => {
+  assert.equal(addedNotice(1, "Reading"), "Link Library: Added 1 link to 'Reading'");
+  assert.equal(addedNotice(2, "Reading", "Articles"), "Link Library: Added 2 links to Mini-Group 'Articles'");
+  assert.equal(addedNotice(3, undefined), "Link Library: Added 3 links to box");
 });
 
 check("serializeFence: small fence stays pretty-printed (readable JSON)", () => {
@@ -363,26 +536,200 @@ check("renameTagInGroups: no match returns the same box with count 0", () => {
   assert.equal(r.box, GB);
 });
 
+// Part 4 — the link tag (spec "The link tag (one per link)"): one string `tag` on a link.
+check("link tag: `tag` round-trips; a pre-1.0 `tags` array rides along untouched", () => {
+  const out = JSON.parse(serializeFence(parseFence(JSON.stringify({ title: "B", links: [{ url: "https://a.com/", tag: "Agent", tags: ["old", "older"] }] })).box));
+  assert.equal(out.links[0].tag, "Agent");
+  assert.deepEqual(out.links[0].tags, ["old", "older"]);
+});
+check("withLinkTag: sets (trimmed), replaces, removes (null or empty); other keys kept; no change = same array", () => {
+  const links = [{ url: "https://a.com/", futureKey: 1 }, { url: "https://b.com/", tag: "Old" }];
+  const set = withLinkTag(links, 0, "  Agent ");
+  assert.equal(set[0].tag, "Agent");
+  assert.equal(set[0].futureKey, 1);
+  assert.equal(set[1], links[1]);
+  assert.equal(withLinkTag(links, 1, "New")[1].tag, "New");
+  assert.equal("tag" in withLinkTag(links, 1, null)[1], false);
+  assert.equal("tag" in withLinkTag(links, 1, "  ")[1], false);
+  assert.equal(withLinkTag(links, 1, "Old"), links);
+  assert.equal(withLinkTag(links, 0, null), links);
+  assert.equal(withLinkTag(links, 9, "X"), links);
+});
+check("linkTagFromTyped: Edit Tags' rule for one tag — trimmed, a known tag keeps its spelling, a comma ends it", () => {
+  assert.equal(linkTagFromTyped("  agent ", ["Agent", "Tool"]), "Agent");
+  assert.equal(linkTagFromTyped("Research", ["Agent"]), "Research");
+  assert.equal(linkTagFromTyped("tool, app", ["Tool"]), "Tool");
+  assert.equal(linkTagFromTyped("   ", ["Tool"]), null);
+  assert.equal(linkTagFromTyped(",", []), null);
+});
+check("tagPlaces lists a link tag with the link's name (label, else the pretty URL)", () => {
+  const text = "```link-library\n" + JSON.stringify({ title: "Repos", tags: ["Tool"], links: [
+    { url: "https://github.com/obra/superpowers", tag: "Agent" }, { url: "https://x.com/", label: "X home", tag: "Tool" }, { url: "https://y.com/" }] }) + "\n```";
+  assert.deepEqual(tagPlaces("Links.md", text), [
+    { tag: "Tool", note: "Links.md", box: "Repos" },
+    { tag: "Agent", note: "Links.md", box: "Repos", link: "github.com/obra/superpowers" },
+    { tag: "Tool", note: "Links.md", box: "Repos", link: "X home" }
+  ]);
+});
+check("allTagsInBox: box, Mini-Group and link tags (repeats kept); allGroupTags stays box + Mini-Groups", () => {
+  const box = { links: [{ url: "https://a.com/", tag: "a" }, { url: "https://b.com/" }, { url: "https://c.com/", tag: "c" }], tags: ["a"], subgroupTags: { A: ["b"] } };
+  assert.deepEqual(allTagsInBox(box), ["a", "b", "a", "c"]);
+  assert.deepEqual(allGroupTags(box), ["a", "b"]);
+});
+check("renameTagInGroups also renames link tags and counts them; old `tags` arrays untouched", () => {
+  const box = { tags: ["old"], links: [{ url: "https://a.com/", tag: "old", tags: ["old"] }, { url: "https://b.com/", tag: "keep" }, { url: "https://c.com/" }] };
+  const { box: next, count } = renameTagInGroups(box, "old", "new");
+  assert.equal(count, 2);
+  assert.deepEqual(next.tags, ["new"]);
+  assert.equal(next.links[0].tag, "new");
+  assert.deepEqual(next.links[0].tags, ["old"]);
+  assert.equal(next.links[1], box.links[1]);
+  const onlyLink = { links: [{ url: "https://a.com/", tag: "old" }] };
+  const r = renameTagInGroups(onlyLink, "old", "new");
+  assert.equal(r.count, 1);
+  assert.equal(r.box.links[0].tag, "new");
+  assert.equal("tags" in r.box, false);
+});
+// Part 5 — Edit Link's Status buttons store a pick by the same rule as a pill click.
+check("withLinkStatus: In progress removes the key, another id sets it, every other key kept", () => {
+  const l = { url: "https://a.com/", status: "done", futureKey: 1, tag: "Agent" };
+  assert.deepEqual(withLinkStatus(l, "in-progress"), { url: "https://a.com/", futureKey: 1, tag: "Agent" });
+  assert.deepEqual(withLinkStatus(l, "reading"), { url: "https://a.com/", status: "reading", futureKey: 1, tag: "Agent" });
+  assert.deepEqual(withLinkStatus({ url: "https://b.com/" }, "extracted"), { url: "https://b.com/", status: "extracted" });
+  assert.equal(withLinkStatus(l, "done"), l); // the same status: the same link, no change
+});
+check("prettyUrl: host without www + path without the trailing slash", () => {
+  assert.equal(prettyUrl("https://www.github.com/obra/superpowers/"), "github.com/obra/superpowers");
+  assert.equal(prettyUrl("https://x.com/"), "x.com");
+});
+
 check("cycleLinkStatus: in-progress -> extracted -> done -> archived -> in-progress, other fields + links untouched", () => {
   const links = [
     { url: "https://a.com", label: "A", tags: ["t"], subgroup: "S" },
     { url: "https://b.com", status: "done" }
   ];
-  assert.equal(statusOf(links[0]), "in-progress"); // absent status = in-progress
-  const s1 = cycleLinkStatus(links, 0);
+  assert.equal(statusOf(links[0], BUILT), "in-progress"); // absent status = in-progress
+  const s1 = cycleLinkStatus(links, 0, BUILT);
   assert.deepEqual(s1[0], { url: "https://a.com", label: "A", tags: ["t"], subgroup: "S", status: "extracted" });
   assert.equal(s1[1], links[1]); // untouched link keeps identity
-  const s2 = cycleLinkStatus(s1, 0);
+  const s2 = cycleLinkStatus(s1, 0, BUILT);
   assert.equal(s2[0].status, "done");
-  const s3 = cycleLinkStatus(s2, 0);
+  const s3 = cycleLinkStatus(s2, 0, BUILT);
   assert.equal(s3[0].status, "archived");
-  const s4 = cycleLinkStatus(s3, 0);
+  const s4 = cycleLinkStatus(s3, 0, BUILT);
   assert.deepEqual(s4[0], links[0]); // wrap back to default removes the key entirely
   assert.equal("status" in s4[0], false);
-  assert.deepEqual(cycleLinkStatus(links, 1)[1], { url: "https://b.com", status: "archived" }); // done -> archived
-  assert.deepEqual(cycleLinkStatus([{ url: "https://d.com", status: "archived" }], 0)[0], { url: "https://d.com" }); // archived wraps to default
+  assert.deepEqual(cycleLinkStatus(links, 1, BUILT)[1], { url: "https://b.com", status: "archived" }); // done -> archived
+  assert.deepEqual(cycleLinkStatus([{ url: "https://d.com", status: "archived" }], 0, BUILT)[0], { url: "https://d.com" }); // archived wraps to default
   assert.equal(links[0].status, undefined); // input not mutated
-  assert.equal(nextStatus("extracted"), "done");
+});
+
+// --- the status list (spec 2026-12-10 "Manage status"; Part 1 plan 2026-12-13) ---
+const sdef = (id, name, colour = "blue", icon = "circle") => ({ id, name, icon, colour });
+check("readStatusList: missing or garbled = today's four; bad entries skipped; ids and names unique; never 'unknown'; at most 8", () => {
+  assert.deepEqual(readStatusList(undefined), BUILT);
+  assert.deepEqual(readStatusList("x"), BUILT);
+  assert.deepEqual(readStatusList([]), BUILT);
+  const custom = [sdef("reading", "Reading", 200, "book-open"), sdef("in-progress", "In progress", "blue", "loader")];
+  assert.deepEqual(readStatusList(custom), custom);
+  const junk = [...custom, sdef("reading", "Again"), sdef("r2", "READING"), sdef("unknown", "Unknown"), sdef("x", "X", 360), sdef("y", "Y", "pink"),
+    sdef("z", "Z", 12.5), sdef("", "Empty"), sdef("w", "  "), { id: "v", name: "V", colour: "blue" }, null, 7];
+  assert.deepEqual(readStatusList(junk).map((s) => s.id), ["reading", "in-progress"]);
+  assert.equal(readStatusList(Array.from({ length: 9 }, (_, i) => sdef(`s${i}`, `S${i}`))).length, 8);
+  assert.notEqual(readStatusList(undefined), BUILT); // a copy: editing it never changes the built-ins
+  assert.deepEqual(BUILT.map((s) => [s.id, s.name, s.icon, s.colour]), [
+    ["in-progress", "In progress", "loader", "blue"], ["extracted", "Extracted", "lightbulb", "yellow"],
+    ["done", "Done", "check", "green"], ["archived", "Archived", "archive", "grey"]
+  ]);
+});
+check("readDefaultStatus: the saved id if listed, else in-progress if listed, else the first", () => {
+  assert.equal(readDefaultStatus(BUILT, "done"), "done");
+  assert.equal(readDefaultStatus(BUILT, "gone"), "in-progress");
+  assert.equal(readDefaultStatus(BUILT, undefined), "in-progress");
+  assert.equal(readDefaultStatus([sdef("reading", "Reading"), sdef("done", "Done")], undefined), "reading");
+});
+check("statusOf: absent = in-progress only while it is listed; a listed id = itself; anything else = unknown", () => {
+  const L2 = [sdef("reading", "Reading"), sdef("done", "Done")];
+  assert.equal(statusOf({ url: "https://a.com" }, BUILT), "in-progress");
+  assert.equal(statusOf({ url: "https://a.com" }, L2), "unknown");
+  assert.equal(statusOf({ url: "https://a.com", status: "reading" }, L2), "reading");
+  assert.equal(statusOf({ url: "https://a.com", status: "extracted" }, L2), "unknown");
+});
+check("nextStatusId: the list's order, wrapping; an id not listed goes to the first", () => {
+  assert.equal(nextStatusId(BUILT, "extracted"), "done");
+  assert.equal(nextStatusId(BUILT, "archived"), "in-progress");
+  assert.equal(nextStatusId(BUILT, "nope"), "in-progress");
+});
+check("cycleLinkStatus follows a custom list and wraps; in-progress is stored by removing the key", () => {
+  const L3 = [sdef("in-progress", "In progress"), sdef("reading", "Reading", 200), sdef("done", "Done", "green")];
+  const a = [{ url: "https://a.com", label: "A", subgroup: "S" }];
+  const s1 = cycleLinkStatus(a, 0, L3);
+  assert.deepEqual(s1[0], { url: "https://a.com", label: "A", subgroup: "S", status: "reading" });
+  const s2 = cycleLinkStatus(s1, 0, L3);
+  assert.equal(s2[0].status, "done");
+  const s3 = cycleLinkStatus(s2, 0, L3);
+  assert.deepEqual(s3[0], a[0]);
+  assert.equal("status" in s3[0], false);
+  const unknown = [{ url: "https://u.com", status: "extracted" }];
+  assert.equal(cycleLinkStatus(unknown, 0, L3), unknown); // not in this list: same array, nothing to write
+});
+check("withNewLinkStatus: the default is written in, except In progress (absent key) and a link that has a status", () => {
+  const l = { url: "https://a.com", label: "A" };
+  assert.equal(withNewLinkStatus(l, "in-progress"), l);
+  assert.deepEqual(withNewLinkStatus(l, "reading"), { url: "https://a.com", label: "A", status: "reading" });
+  const has = { url: "https://b.com", status: "done" };
+  assert.equal(withNewLinkStatus(has, "reading"), has);
+});
+
+// --- Manage status (Part 2 plan 2026-12-13): ids from names, what a note holds, the rewrite on delete ---
+check("slugStatusId / newStatusId: any script kept, a deleted built-in comes back under its own id, others numbered", () => {
+  assert.equal(slugStatusId("Reading"), "reading");
+  assert.equal(slugStatusId("  To read! "), "to-read");
+  assert.equal(slugStatusId("กำลังอ่าน"), "กำลังอ่าน"); // Thai letters and their marks kept
+  assert.equal(slugStatusId("!!!"), "status");
+  // Willy 2026-12-13 (pick A): a built-in made again after it was deleted gets its own id back, so the links
+  // still holding it (or, for In progress, holding no status) are its links again; an older build reads it the same
+  assert.equal(newStatusId("Extracted", ["in-progress"], ["extracted"]), "extracted");
+  assert.equal(newStatusId("In progress", ["done"], []), "in-progress");
+  assert.equal(newStatusId("Extracted", ["extracted"], []), "extracted-2"); // still listed: never taken twice
+  assert.equal(newStatusId("Reading", ["reading", "reading-2"], []), "reading-3");
+  assert.equal(newStatusId("Reading", [], ["reading"]), "reading-2"); // a value left in the notes is never reused
+  assert.equal(newStatusId("Unknown", [], []), "unknown-2");
+  assert.equal(newStatusId("Reading!", ["reading"], []), "reading-2"); // two names that slug the same stay apart
+});
+const libNote = (links) => "# Note\n\n```link-library\n" + JSON.stringify({ kind: "library", boxes: [{ title: "A", links }] }, null, 2) + "\n```\n";
+const firstFenceStatuses = (t) => parseFence(/^```link-library\n([\s\S]*?)\n```$/m.exec(t)[1]).library.boxes[0].links.map((l) => l.status);
+const USE_NOTE = libNote([{ url: "https://a.com" }, { url: "https://b.com", status: "done" },
+  { url: "https://c.com", status: "done", futureKey: 1 }, { url: "https://d.com", status: "reviewed" }]);
+const NESTED = '\n> ```link-library\n> {"links":[{"url":"https://e.com","status":"done"}]}\n> ```\n';
+const BROKEN = "\n```link-library\n{bad json\n```\n";
+check("noteStatusUse: counts values and keyless links over top-level blocks; nested and broken blocks are blind", () => {
+  assert.deepEqual(noteStatusUse(USE_NOTE), { byValue: { done: 2, reviewed: 1 }, keyless: 1, blind: [] });
+  const u = noteStatusUse(USE_NOTE + NESTED + BROKEN);
+  assert.equal(u.blind.length, 2);
+  // prose that names the fence is not a block (Willy's links note says "fence ` ```link-library `"); a block in a list is
+  assert.deepEqual(noteStatusUse(USE_NOTE + "\nAdd one with the fence ` ```link-library ` and Edit.\n").blind, []);
+  assert.equal(noteStatusUse(USE_NOTE + '\n- item\n  ```link-library\n  {"links":[]}\n  ```\n').blind.length, 1);
+  assert.deepEqual([u.byValue, u.keyless], [{ done: 2, reviewed: 1 }, 1]); // the blind blocks are not counted
+});
+check("deleteStatusInNote: moves exactly that status, keyless too for In progress, keeps unknown keys, blind refuses", () => {
+  const done = deleteStatusInNote(USE_NOTE, "done", "archived");
+  assert.equal(done.moved, 2);
+  assert.deepEqual(firstFenceStatuses(done.text), [undefined, "archived", "archived", "reviewed"]);
+  assert.equal(parseFence(/^```link-library\n([\s\S]*?)\n```$/m.exec(done.text)[1]).library.boxes[0].links[2].futureKey, 1);
+  const ip = deleteStatusInNote(USE_NOTE, "in-progress", "reading");
+  assert.equal(ip.moved, 1);
+  assert.equal(firstFenceStatuses(ip.text)[0], "reading");
+  const back = deleteStatusInNote(libNote([{ url: "https://a.com", status: "reading" }]), "reading", "in-progress");
+  assert.deepEqual(firstFenceStatuses(back.text), [undefined]); // In progress = the key removed
+  assert.deepEqual(deleteStatusInNote(USE_NOTE + NESTED, "done", "archived"), { blind: true }); // a nested block holds "done"
+  assert.deepEqual(deleteStatusInNote(USE_NOTE + BROKEN, "in-progress", "reading"), { blind: true }); // any blind block may hold keyless links
+  assert.equal(deleteStatusInNote(USE_NOTE + NESTED + BROKEN, "reviewed", "done").moved, 1); // blind blocks that never name it don't stop it
+  assert.deepEqual(deleteStatusInNote(USE_NOTE, "extracted", "done"), { text: USE_NOTE, moved: 0 });
+});
+check("cycleLinkStatus: a one-status list writes nothing", () => {
+  const one = [{ url: "https://a.com" }];
+  assert.equal(cycleLinkStatus(one, 0, [sdef("in-progress", "In progress")]), one);
 });
 
 // --- forward compatibility ---
@@ -420,27 +767,27 @@ check("parseFence accepts a status this version doesn't know and keeps it verbat
   assert.equal(roundTrip(FUTURE_BOX).links[0].status, "reviewed");
 });
 check("statusOf: absent = in-progress, known = itself, anything else = unknown (never guessed)", () => {
-  assert.equal(statusOf({ url: "https://a.com" }), "in-progress");
-  assert.equal(statusOf({ url: "https://a.com", status: "done" }), "done");
-  assert.equal(statusOf({ url: "https://a.com", status: "reviewed" }), "unknown");
-  assert.equal(statusOf({ url: "https://a.com", status: "" }), "unknown");
+  assert.equal(statusOf({ url: "https://a.com" }, BUILT), "in-progress");
+  assert.equal(statusOf({ url: "https://a.com", status: "done" }, BUILT), "done");
+  assert.equal(statusOf({ url: "https://a.com", status: "reviewed" }, BUILT), "unknown");
+  assert.equal(statusOf({ url: "https://a.com", status: "" }, BUILT), "unknown");
 });
 check("cycleLinkStatus: a status this version doesn't know is never overwritten (same array back)", () => {
   const links = [{ url: "https://a.com", status: "reviewed" }, { url: "https://b.com" }];
-  assert.equal(cycleLinkStatus(links, 0), links);
+  assert.equal(cycleLinkStatus(links, 0, BUILT), links);
   assert.equal(links[0].status, "reviewed");
 });
 check("link transforms carry unknown keys: moveLink, moveLinkAcross, cycleLinkStatus", () => {
   const X = { url: "https://a.com", futureLinkKey: 7 };
   assert.equal(moveLink([X, L("b")], 0, "g", null)[1].futureLinkKey, 7);
   assert.equal(moveLinkAcross([B([X]), B([])], 0, 0, 1, undefined, null)[1].links[0].futureLinkKey, 7);
-  assert.equal(cycleLinkStatus([X], 0)[0].futureLinkKey, 7);
+  assert.equal(cycleLinkStatus([X], 0, BUILT)[0].futureLinkKey, 7);
 });
 check("a link's `tags` from an older note: no longer part of the format, so it rides along untouched and is not validated", () => {
   const old = { links: [{ url: "https://a.com", tags: ["tool", "ref"], status: "done" }] };
   assert.deepEqual(roundTrip(old), old); // kept through a write, never stripped
   const parsed = parseFence(JSON.stringify(old)).box.links;
-  assert.deepEqual(cycleLinkStatus(parsed, 0)[0].tags, ["tool", "ref"]); // and through an edit of that link
+  assert.deepEqual(cycleLinkStatus(parsed, 0, BUILT)[0].tags, ["tool", "ref"]); // and through an edit of that link
   assert.equal(parseFence(JSON.stringify({ links: [{ url: "https://a.com", tags: 5 }] })).kind, "box"); // junk there no longer fails the block
 });
 check("box transforms carry unknown keys: setGroupTags, renameTagInGroups, moveLinkAcross", () => {
@@ -521,7 +868,7 @@ check("parseFence: __proto__ keys neither pollute Object.prototype nor survive a
   assert.equal({}.status, undefined);
   assert.equal({}.title, undefined);
   assert.equal(f.box.title, undefined);
-  assert.equal(statusOf(f.box.links[0]), "in-progress");
+  assert.equal(statusOf(f.box.links[0], BUILT), "in-progress");
   assert.equal(serializeFence(f.box).includes("__proto__"), false);
 });
 check("library write path: parse -> cross-box move -> serialize keeps unknown keys at every level", () => {
@@ -541,10 +888,10 @@ check("library write path: parse -> cross-box move -> serialize keeps unknown ke
 });
 check("cycleLinkStatus: cycling a link leaves a neighbour's unknown status alone; bad index and explicit in-progress", () => {
   const links = [{ url: "https://a.com", status: "reviewed" }, { url: "https://b.com", status: "in-progress" }];
-  const next = cycleLinkStatus(links, 1);
+  const next = cycleLinkStatus(links, 1, BUILT);
   assert.equal(next[0], links[0]); // untouched, same object
   assert.equal(next[1].status, "extracted"); // an explicitly stored in-progress advances like an absent one
-  assert.equal(cycleLinkStatus(links, 99), links); // out of range: nothing to write
+  assert.equal(cycleLinkStatus(links, 99, BUILT), links); // out of range: nothing to write
 });
 check("ungroupedIndices: no Mini-Groups = every link; a listed group is left out; a stale group name counts as ungrouped", () => {
   const links = [L("https://a.com"), L("https://b.com", "A"), L("https://c.com", "Gone"), L("https://d.com", "B")];
@@ -629,7 +976,7 @@ check("cursor guard: extending a selection across the block takes the whole bloc
   assert.equal(where(typed), "3:2"); // a change with its own cursor position (a paste, the plugin's write) stays where it says
   assert.equal(typed.doc.line(3).text, '{x"links":[]}');
 });
-check("countStatuses: in progress (absent or explicit) has no dot; an unknown status is counted apart", () => {
+check("countStatuses: every listed status counted (zeros too, In progress absent or explicit), unknown apart, and the total", () => {
   const links = [
     { url: "https://a.com" },
     { url: "https://b.com", status: "in-progress" },
@@ -638,8 +985,51 @@ check("countStatuses: in progress (absent or explicit) has no dot; an unknown st
     { url: "https://e.com", status: "archived" },
     { url: "https://f.com", status: "reviewed" }
   ];
-  assert.deepEqual(countStatuses(links), { extracted: 0, done: 2, archived: 1, unknown: 1 });
-  assert.deepEqual(countStatuses([]), { extracted: 0, done: 0, archived: 0, unknown: 0 });
+  assert.deepEqual(countStatuses(links, BUILT), { total: 6, byId: { "in-progress": 2, extracted: 0, done: 2, archived: 1 }, unknown: 1 });
+  assert.deepEqual(countStatuses([], BUILT), { total: 0, byId: { "in-progress": 0, extracted: 0, done: 0, archived: 0 }, unknown: 0 });
+  // a list without In progress: keyless links are unknown, never the default
+  assert.deepEqual(countStatuses([{ url: "https://a.com" }], [sdef("reading", "Reading")]), { total: 1, byId: { reading: 0 }, unknown: 1 });
+});
+
+// --- Sort by Learning status (Part 3 plan 2026-12-13) ---
+check("groupBy: kept through a write, any value; only \"status\" sorts; an off switch removes the key", () => {
+  assert.equal(roundTrip({ links: [], groupBy: "status" }).groupBy, "status");
+  assert.equal(roundTrip({ links: [], groupBy: "tag" }).groupBy, "tag"); // a newer build's value rides along
+  assert.equal(sortedByStatus({ links: [], groupBy: "status" }, true), true);
+  assert.equal(sortedByStatus({ links: [], groupBy: "status" }, false), false); // Learning status off: Mini-Groups
+  assert.equal(sortedByStatus({ links: [], groupBy: "tag" }, true), false);
+  const box = { title: "B", links: [], groupBy: "status", futureKey: 1 };
+  const off = withGroupBy(box, false);
+  assert.equal("groupBy" in off, false);
+  assert.equal(off.futureKey, 1);
+  assert.equal(withGroupBy({ links: [] }, true).groupBy, "status");
+  // an older build's library still reads the box (no kind change) and keeps the key through its write
+  assert.equal(parseFence(JSON.stringify({ kind: "library", boxes: [{ links: [], groupBy: "status" }] })).library.boxes[0].groupBy, "status");
+});
+check("statusSections: list order, empty sections kept, unknown last and only when needed", () => {
+  const links = [{ url: "https://a.com" }, { url: "https://b.com", status: "done" }, { url: "https://c.com", status: "reviewed" }, { url: "https://d.com", status: "done" }];
+  assert.deepEqual(statusSections(links, BUILT).map((s) => [s.key, s.indices]),
+    [["in-progress", [0]], ["extracted", []], ["done", [1, 3]], ["archived", []], ["unknown", [2]]]);
+  assert.equal(statusSections(links, BUILT)[0].def.name, "In progress");
+  assert.equal(statusSections(links, BUILT)[4].def, null);
+  assert.deepEqual(statusSections([links[0], links[1]], BUILT).map((s) => s.key), ["in-progress", "extracted", "done", "archived"]);
+  assert.deepEqual(statusSections([links[0]], [sdef("reading", "Reading"), sdef("done", "Done")]).map((s) => [s.key, s.indices]),
+    [["reading", []], ["done", []], ["unknown", [0]]]);
+});
+check("remapBoxKeys: a box's section folds follow it when a box is removed or the boxes move (review I2)", () => {
+  const P = "n.md:3";
+  const fresh = () => new Map([[`${P}:0:done`, false], [`${P}:1:done`, true], [`${P}:2:archived`, false], [`${P}:2:done`, false], ["n.md:30:1:done", false], ["n.md:3x:1:done", false]]);
+  const removed = fresh();
+  remapBoxKeys(removed, P, (old) => (old < 1 ? old : old === 1 ? -1 : old - 1)); // box 1 removed
+  assert.deepEqual([...removed.entries()].sort(), [
+    [`${P}:0:done`, false], [`${P}:1:archived`, false], [`${P}:1:done`, false], ["n.md:30:1:done", false], ["n.md:3x:1:done", false]
+  ].sort()); // (both sides sorted the same way: the order means nothing)
+  const moved = fresh();
+  const order = [2, 0, 1]; // the box now at k was at order[k]
+  remapBoxKeys(moved, P, (old) => order.indexOf(old));
+  assert.deepEqual([...moved.entries()].sort(), [
+    [`${P}:0:archived`, false], [`${P}:0:done`, false], [`${P}:1:done`, false], [`${P}:2:done`, true], ["n.md:30:1:done", false], ["n.md:3x:1:done", false]
+  ].sort());
 });
 check("group tags: a Mini-Group named like an Object.prototype member reads as untagged, never as a function", () => {
   const box = { links: [], subgroupTags: { A: ["x"] } };
@@ -783,6 +1173,36 @@ const hsl = (h, s, l) => { // CSS hsl() → rgb
   return [0, 8, 4].map((n) => 255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)))).concat(1);
 };
 
+// Tag tones (spec 2026-12-10 Edit Tags and Manage tags redesign): Normal is today's formula, the
+// rainbow bar reaches every hue, so every hue × tone × mode must read.
+check("tagColours: Normal is today's formula; Light hues 56–76 get ink 27%", () => {
+  assert.deepEqual(tagColours(25, "normal", "light"), { fill: [25, 60, 90], ink: [25, 55, 30] });
+  assert.deepEqual(tagColours(25, "normal", "dark"), { fill: [25, 28, 25], ink: [25, 70, 82] });
+  for (const [h, l] of [[55, 30], [56, 27], [60, 27], [76, 27], [77, 30]]) assert.equal(tagColours(h, "normal", "light").ink[2], l, `hue ${h}`);
+  assert.deepEqual(tagColours(60, "normal", "dark").ink, [60, 70, 82]);
+  assert.deepEqual(tagColours(60, "soft", "light"), { fill: [60, 32, 94], ink: [60, 32, 32] });
+  assert.deepEqual(tagColours(200, "strong", "dark"), { fill: [200, 52, 27], ink: [200, 90, 91] });
+});
+check("tags read at 4.5:1 for every hue, tone and mode", () => {
+  const bad = [];
+  for (const tone of ["soft", "normal", "strong"]) for (const mode of ["light", "dark"]) for (let h = 0; h < 360; h++) {
+    const { fill, ink } = tagColours(h, tone, mode);
+    const r = ratio(hsl(...ink), hsl(...fill));
+    if (r < 4.5) bad.push(`${tone} ${mode} ${h} ${r.toFixed(2)}`);
+  }
+  assert.deepEqual(bad, []);
+});
+check("hueHex and hueName", () => {
+  assert.deepEqual([0, 25, 158, 222, 359].map(hueHex), ["#D74242", "#D78042", "#42D7A0", "#426ED7", "#D74244"]);
+  assert.deepEqual([0, 25, 158, 222, 359].map(hueName), ["Red", "Orange", "Mint", "Azure", "Red"]);
+});
+check("toneOf: own soft/strong only; anything else (constructor, junk) is Normal", () => {
+  assert.equal(toneOf({ Tool: "soft" }, "Tool"), "soft");
+  assert.equal(toneOf({}, "Tool"), "normal");
+  assert.equal(toneOf({}, "constructor"), "normal");
+  assert.equal(toneOf({ X: "loud" }, "X"), "normal");
+});
+
 check("no Obsidian colour variable outside the modal section", () => {
   const left = cssOutsideModals().match(/var\(--(background|text|interactive|color|shadow)[a-z0-9-]*/g) ?? [];
   assert.equal(left.length, 0, `${left.length} left, e.g. ${[...new Set(left)].slice(0, 5).join(", ")}`);
@@ -809,8 +1229,25 @@ check("settings previews: label and note read on the panel, the ring shows (Ligh
     assert.ok(ring >= 3, `${mode} ring: ${ring.toFixed(2)}:1`);
   }
 });
+// Sort by Learning status: the ON badge is the accent mixed with black (Willy: 75%); a dark theme whose
+// accent is light mixes in more black (--vll-badge-on-mix) so its white "ON" reads at 4.5:1 (review I4, Willy B).
+check("the ON badge's white reads at 4.5:1 in every theme and mode, at 75% accent wherever that reads", () => {
+  const css = readFileSync(path.join(process.cwd(), "styles.css"), "utf8");
+  assert.match(css, /\.vll-sort-switch\.is-on \.vll-sort-badge \{\s*background: color-mix\(in srgb, var\(--vll-accent\) var\(--vll-badge-on-mix\), #000\);\s*color: #fff;/);
+  const bad = [];
+  for (const { value } of SKINS) for (const mode of ["light", "dark"]) {
+    const t = themeTokens(value, mode) ?? {};
+    const mix = t["badge-on-mix"] ?? tokenBlock(sel("default", mode))?.["badge-on-mix"];
+    assert.ok(mix, `${value} ${mode}: no --vll-badge-on-mix`);
+    const p = parseFloat(mix) / 100, accent = parseColour(t.accent, t);
+    const r = ratio([255, 255, 255, 1], accent.map((x, i) => (i < 3 ? x * p : 1)));
+    if (r < 4.5) bad.push(`${value} ${mode} ${mix} ${r.toFixed(2)}`);
+    if (r >= 4.5 && p < 0.75 && ratio([255, 255, 255, 1], accent.map((x, i) => (i < 3 ? x * 0.75 : 1))) >= 4.5) bad.push(`${value} ${mode}: ${mix} where 75% reads`);
+  }
+  assert.deepEqual(bad, []);
+});
 check("every plugin modal carries vll-modal (its tokens map to the Obsidian look)", () => {
-  const src = readFileSync(path.join(process.cwd(), "src/modal.ts"), "utf8");
+  const src = ["src/modal.ts", "src/tagDialogs.ts"].map((f) => readFileSync(path.join(process.cwd(), f), "utf8")).join("\n");
   const modals = (src.match(/extends Modal\b/g) ?? []).length;
   const tagged = (src.match(/modalEl\.addClass\("vll-modal"/g) ?? []).length;
   assert.ok(modals > 0 && tagged === modals, `${modals} Modal subclasses, ${tagged} add vll-modal`);
@@ -850,7 +1287,7 @@ for (const mode of ["light", "dark"]) {
       // Surfaces the CSS paints but has no token of its own for (kept in step with styles.css):
       const extra = {
         pill: `color-mix(in srgb, ${t.accent} 5%, transparent)`, // .vll-paste-section fill
-        "success-fill": `color-mix(in srgb, ${t.success} 12%, ${t["bg-card"]})` // .vll-paste-section.is-success
+        "empty-fill": `color-mix(in srgb, ${t.accent} 4%, transparent)` // .vll-empty / .vll-subgroup-empty
       };
       const c = (k) => parseColour(extra[k] ?? t[k], t);
       /** The colour a stack of layers (bottom first, over white paper) ends up as. */
@@ -868,10 +1305,11 @@ for (const mode of ["light", "dark"]) {
         ]),
         ["text", ["bg-box", "bg-chip"]], // CREATE bars, chevron chip
         ["accent-text", ["bg-box", "bg-hover"]], ["accent-text", ["bg-box", "bg-frame", "bg-hover"]], // CREATE bar hover
-        ["accent-text", ["bg-box", "pill"]], ["accent-text", ["bg-box", "bg-mg", "pill"]], // active Paste Link title
+        ["accent-text", ["bg-box", "pill"]], ["accent-text", ["bg-box", "bg-mg", "pill"]], // Add Link "+" icon
         ["on-accent", ["bg-box", "accent"]], // picked-count pill, favicon letter
+        ...["text", "text-muted"].flatMap((fg) => [[fg, ["bg-box", "empty-fill"]], [fg, ["bg-box", "bg-mg", "empty-fill"]]]), // empty box / Mini-Group
         ["danger", ["bg-box"]], ["danger", ["bg-box", "bg-card"]],
-        ["success-text", ["bg-box"]], ["success-text", ["success-fill"]], // "● live", pasted
+        ["success-text", ["bg-box"]], // "● live"
         ["live-text", ["live-bg"]], ["live-text", ["live-stop-bg"]], // LIVE PREVIEW button
         ...["glow-a", "glow-b"].filter((g) => t[g]).map((g) => ["text-head", ["bg-box", g]])
       ];

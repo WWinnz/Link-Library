@@ -1,5 +1,7 @@
 # Link Library
 
+【English | [ภาษาไทย](./README.th.md)】
+
 Turn a code block into a link library: boxes of web links with preview cards, tags, drag and drop, and reading status.
 
 ![A Link Library with boxes, a Mini-Group, tags, and a reading status on every link](images/hero.png)
@@ -16,11 +18,13 @@ By hand: download `main.js`, `manifest.json` and `styles.css` from the latest re
 
 ## Getting started
 
-1. Open the command palette and run **Insert link box** (one box) or **Insert library** (a frame that holds several boxes).
-2. Use **Add Link** on the box header to add one link or many at once, or click **Paste Link** and press Cmd/Ctrl+V. You can also drop a URL on **Paste Link**.
+1. Open the command palette and run **Insert link box (Single Box)** (one box) or **Insert library box** (a frame that holds several boxes).
+2. Use **Add Link** on the box header to add one link or many at once, or point at a box or Mini-Group and press Cmd/Ctrl+V to paste links there. If a link is already saved anywhere in your vault, you are told where, and it is added again only if you choose to.
 3. Open a link's row to see its preview card. Hover a row for a quick preview.
 
-![Click Paste Link, press Cmd+V, and two new links appear in the box with their site icons](images/paste-links.gif)
+Tip: to save many browser tabs at once, copy their URLs with a browser extension and paste them on a box. An extension that copies Markdown links (`[Title](URL)`) brings the tab titles along.
+
+![Two links pasted into a box appear with their site icons](images/paste-links.gif)
 
 ## What you can do
 
@@ -34,13 +38,16 @@ By hand: download `main.js`, `manifest.json` and `styles.css` from the latest re
 **Mini-Groups and tags**
 
 - Group the links of a box into Mini-Groups with the **CREATE MINI-GROUP +** bar.
-- Boxes and Mini-Groups can carry up to 3 tags each. A tag keeps one colour across your whole vault. Rename or recolour tags with **Manage tags**.
+- Boxes and Mini-Groups can carry up to 3 tags each: type a tag and press Enter (or a comma), or click a suggested one. A tag keeps one colour across your whole vault. When a header is too narrow for all of them, they fold into the first tag and "+N" (hover it to see the others).
+- A link can carry one tag: click the tag icon at the end of its row (or the tag after its name), then pick a tag or type a new one. **Remove tag** takes it off. Link tags use the same tags and colours as boxes and Mini-Groups.
+- **Manage tags** renames a tag (or merges it into another), sets its colour from 10 suggested colours or a rainbow bar, sets its tone (Soft, Normal or Strong), shows the colour's hex code with a Copy button, and lists every box, Mini-Group and link that carries it.
 
 **Drag and drop**
 
 - Drag a link by its row to reorder it, move it into or out of a Mini-Group, or move it to another box of the same library.
 - Drag a Mini-Group by its header.
 - In a Link Library, drag a box by its header while every box of that library is folded.
+- A box sorted by Learning status (below) doesn't drag its links and takes no links dragged in from another box. The box itself still moves.
 - Esc cancels a drag.
 
 ![A link dragged from one box into a Mini-Group of another box; the counts on both headers update](images/drag-and-drop.gif)
@@ -56,7 +63,11 @@ By hand: download `main.js`, `manifest.json` and `styles.css` from the latest re
 
 **Learning status (off by default)**
 
-Turn on **Learning status** in the settings to give every link a status: In progress, Extracted, Done or Archived. Click a link's status to move it to the next one. Box and Mini-Group headers show how many links have each status. Turning the setting off only hides statuses; the ones saved in your notes stay and come back when you turn it on again.
+Turn on **Learning status** in the settings to give every link a status: In progress, Extracted, Done or Archived, or statuses of your own. Box and Mini-Group headers show how many links have each status. Turning the setting off only hides statuses; the ones saved in your notes stay and come back when you turn it on again.
+
+- Click a link's status to move it to the next one, or pick one in **Edit link** (the pencil icon on a row).
+- The **Sort by Learning status** switch on a box header (a layers icon with ON / OFF; hover it for its name) shows that box's links in one section per status instead of its Mini-Groups. A link moves to its section as soon as its status changes, and the Mini-Groups come back as they were when you turn it off. Links can't be dragged while it is on.
+- **Manage status** (Settings → Learning status) adds, renames, recolours and reorders the statuses (up to 8), picks their icons, sets the status new links get, and deletes a status after moving its links to another one.
 
 ![A link's status clicked from In progress to Extracted to Done, then a row opened to show its preview card](images/status-and-preview.gif)
 
@@ -66,10 +77,10 @@ Every delete (a link, several links, a Mini-Group, a box) asks for confirmation 
 
 ## Commands
 
-- **Insert link box**: asks for a name (optional), then adds an empty box at the cursor.
-- **Insert library**: asks for a name (optional), then adds a Link Library with one box at the cursor.
-- **Add link**: adds a link to a box in the current note, asking which box when the note has more than one.
-- **Manage tags**: renames or recolours tags.
+- **Insert link box (Single Box)**: asks for a name (optional), then adds an empty box at the cursor.
+- **Insert library box**: asks for a name (optional), then adds a Link Library with one box at the cursor.
+
+Links are added with **Add Link** on a box header (or a paste), tags are managed from Settings → **Manage tags**, and statuses from Settings → **Manage status**.
 
 ## Settings
 
@@ -80,7 +91,7 @@ Each setting shows a live preview of the part of a box it changes, ringed in red
 | Setting | What it does |
 |---|---|
 | Theme | The look of every block: Classic, Sci-Fi, Minimal, Aurora, Cozy or High Contrast. Each theme has its own colours for Light and Dark mode and does not take colours from your Obsidian theme, so it looks the same in every vault. Learning status colours are the same in every theme. A block's own `skin` key overrides the setting. |
-| Learning status | Shows the status of each link and the counts on headers. Off by default. |
+| Learning status | Shows the status of each link, the counts on headers and the **Sort by Learning status** switch. Off by default. **Manage status** edits the list of statuses. |
 | Live web previews | Adds a **LIVE PREVIEW** button under preview cards that loads the real page. Off by default. See [Network use](#network-use). |
 | Collapse boxes by default | Boxes inside a Link Library open folded. On by default. Has no effect while Auto collapse is on. |
 | Auto collapse | A box or Mini-Group opens while the pointer rests on it and folds when the pointer leaves; one box and one Mini-Group at a time, and the page never jumps under the pointer. Expand all and Collapse all are off while it is on. Off by default. |
@@ -90,7 +101,7 @@ Each setting shows a live preview of the part of a box it changes, ringed in red
 
 The plugin connects to the websites of the links you add, and to nothing else. It uses no third-party service, sends nothing to the author, collects no analytics and needs no account.
 
-- **Site icons.** When a link's row comes into view, the plugin loads `/favicon.ico` from that link's own site, or the icon the page declares once that is known.
+- **Site icons.** When a link's row comes into view, and when a paste lists a link in the window about links already saved, the plugin loads `/favicon.ico` from that link's own site, or the icon the page declares once that is known.
 - **Preview cards.** When you open a link's row, or hover it, the plugin downloads that page with Obsidian's `requestUrl` and reads its title, description, image and icon. The preview image is then loaded from the address the page gives. Results are kept in the plugin's `data.json` for 7 days (at most 500 pages). **Refresh preview** downloads the page again.
 - **Live web previews** (off by default). The **LIVE PREVIEW** button loads the whole page inside an Electron `<webview>`, the way a browser would, scripts included. The preview runs sandboxed, without Node.js, in its own in-memory session, kept apart from Obsidian's and never saved to disk. At most 2 live previews can be open at once.
 
@@ -100,8 +111,8 @@ Only `http` and `https` links are accepted. A block that contains any other kind
 
 ## Files and clipboard
 
-- **Notes.** The plugin writes to a note when you change a block in it, insert a new block or remove one. To suggest tags and to count them in **Manage tags**, it reads every note in your vault and looks only at its `link-library` blocks. Renaming a tag in **Manage tags** rewrites that tag in every block that uses it.
-- **Clipboard.** The plugin reads the clipboard only when you press Cmd/Ctrl+V on **Paste Link** after clicking it, and writes to the clipboard only when you click a copy icon.
+- **Notes.** The plugin writes to a note when you change a block in it, insert a new block or remove one. To suggest tags, to count them and show where they are used in **Manage tags**, and to tell you when a link you add is already saved, it reads every note in your vault and looks only at its `link-library` blocks. Renaming a tag in **Manage tags** rewrites that tag in every block that uses it, link tags included. Deleting a status in **Manage status** moves its links to the status you pick, in every note.
+- **Clipboard.** The plugin reads the clipboard only when you press Cmd/Ctrl+V with the pointer over a Link Library box or Mini-Group, and not while you are typing in a text field or in another note. It writes to the clipboard only when you click a copy icon.
 
 ## Limits
 
@@ -154,11 +165,13 @@ A Link Library:
 | `subgroups` | box | Mini-Group names, in order. |
 | `tags` | box | Up to 3 tags for the box. |
 | `subgroupTags` | box | Tags for each Mini-Group, keyed by its name. |
+| `groupBy` | box | `"status"` when the box is sorted by Learning status. |
 | `url` | link | Required. Must start with `http://` or `https://`. |
 | `label` | link | The name shown for the link. Without it the plugin shows the URL. |
 | `note` | link | A note shown when the row is open. |
 | `subgroup` | link | The Mini-Group the link belongs to. |
-| `status` | link | `"extracted"`, `"done"` or `"archived"`. Leave it out for In progress. |
+| `tag` | link | The link's tag. |
+| `status` | link | `"extracted"`, `"done"`, `"archived"` or a status you made in **Manage status**. Leave it out for In progress. |
 
 Keys the plugin does not know are kept as they are when it writes the block. A block with more than 20 links is saved as one line of JSON, because Live Preview draws a tall code block only once you scroll to it.
 

@@ -32,8 +32,8 @@ export const MAX_TAGS = 3;
  * (anchor href, <webview> src, requestUrl). A bad scheme fails the whole block
  * loudly rather than rendering a dangerous link.
  *
- * A link carries no tags: tags live on its box or Mini-Group. A `tags` key written by a
- * build from before 1.0 is not declared here, so it is neither shown nor validated — it
+ * A link carries at most one tag, `tag` (spec 2026-12-10 "The link tag"). A `tags` array written
+ * by a build from before 1.0 is not declared here, so it is neither shown nor validated — it
  * just rides along like any other key this version doesn't know (contract rule 2).
  */
 const LinkShape = z.object({
@@ -54,6 +54,8 @@ const LinkShape = z.object({
   note: z.string().optional(),
   /** Name of the sub-group this link belongs to; unset/unrecognized = ungrouped. */
   subgroup: z.string().optional(),
+  /** The link's one tag, from the vault's tag list (absent = none). Set from the row's tag icon. */
+  tag: z.string().optional(),
   /**
    * Learning status: in-progress (default) → extracted (learned, essence pulled out,
    * not applied yet) → done (applied/used) → archived (not used, kept as reference /
@@ -89,7 +91,10 @@ const BoxShape = z.object({
   /** Tags on the box itself (shown in the box header). Max MAX_TAGS. */
   tags: z.array(z.string()).optional(),
   /** Tags per Mini-Group, keyed by name (kept beside `subgroups` so old fences stay valid). */
-  subgroupTags: z.record(z.string(), z.array(z.string())).optional()
+  subgroupTags: z.record(z.string(), z.array(z.string())).optional(),
+  /** "status" = the box shows its links in one section per Learning status (Sort by Learning status, spec
+   * 2026-12-10). Absent = Mini-Groups. Any other value is kept and read as Mini-Groups (contract rule 2). */
+  groupBy: z.string().optional()
 });
 export type LibraryConfig = z.infer<typeof BoxShape>;
 export const LibraryConfigSchema: z.ZodType<LibraryConfig, unknown> = BoxShape.loose();

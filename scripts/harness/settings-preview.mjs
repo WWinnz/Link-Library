@@ -4,13 +4,13 @@
 const KINDS = ["theme", "status", "live", "collapse", "auto", "tags"];
 const COPY = {
   theme: ["PREVIEW · CLASSIC", "Changes every colour of the block, in light and dark mode."],
-  status: ["PREVIEW", "Off hides the pills and the dots. Saved statuses are kept."],
+  status: ["PREVIEW", "Off hides the status pills on links and headers. Saved statuses are kept."],
   live: ["PREVIEW", "On adds this button to an open link. This is a drawing: nothing loads."],
   collapse: ["PREVIEW · WHEN A NOTE OPENS", "On: boxes open folded. Off: they open expanded."],
   auto: ["PREVIEW · TRY IT: MOVE THE POINTER OVER THE BOXES", "Works here even while the setting is off."],
   tags: ["PREVIEW", "Tags sit on boxes and Mini-Groups. One tag keeps one colour everywhere."]
 };
-const RINGS = { theme: [".vll-lib"], status: [".vll-status-dots", ".vll-status"], live: [".vll-live-btn"], collapse: [".vll-lib"], tags: [".vll-tags"] };
+const RINGS = { theme: [".vll-lib"], status: [".vll-status-counts", ".vll-status"], live: [".vll-live-btn"], collapse: [".vll-lib"], tags: [".vll-tags"] };
 
 export default async function ({ evaluate, mouse, sleep, shot }) {
   const out = [];
@@ -86,7 +86,7 @@ export default async function ({ evaluate, mouse, sleep, shot }) {
   ok("(c) Obsidian Dark: the preview draws Classic Dark", c2 !== c0, `${c0} → ${c2}`);
   // (d) Learning status
   await evaluate("(__PS.showStatus = false, __updateAll(), true)");
-  const d0 = await evaluate("[__vis('.vll-status', 'status'), __vis('.vll-status-dots', 'status')]");
+  const d0 = await evaluate("[__vis('.vll-status', 'status'), __vis('.vll-status-counts', 'status')]");
   await evaluate("(__PS.showStatus = true, __updateAll(), true)");
   const d1 = await evaluate("__vis('.vll-status', 'status')");
   ok("(d) status off: no pill or dot; on: 3 pills", J(d0) === "[0,0]" && d1 === 3, `${J(d0)} / ${d1}`);
@@ -162,11 +162,10 @@ export default async function ({ evaluate, mouse, sleep, shot }) {
   const after = await evaluate(`Object.fromEntries(${J(KINDS)}.map((k) => [k, __P(k).innerHTML]))`);
   const changed = KINDS.filter((k) => k !== "auto" && before[k] !== after[k]);
   ok("(h) clicks: the five static previews are unchanged", changed.length === 0, J(changed));
-  // every box renders a hidden .vll-paste-trap textarea; anything else is a field a click opened
-  const h2 = await evaluate(`({ inputs: [...__content.querySelectorAll('input, textarea')].filter((e) => !e.classList.contains('vll-paste-trap')).map((e) => e.className).join(' ').length, openRowsAuto: __P('auto').querySelectorAll('.vll-row.vll-open').length,
+  // any input or textarea in a preview is a field a click opened
+  const h2 = await evaluate(`({ inputs: [...__content.querySelectorAll('input, textarea')].map((e) => e.className).join(' ').length, openRowsAuto: __P('auto').querySelectorAll('.vll-row.vll-open').length,
     modals: document.querySelectorAll('body > .modal-container').length, net: __net.length, srcs: __srcs.length, webview: document.querySelectorAll('webview').length, opened: __opened })`);
-  const fields = await evaluate(`[...__content.querySelectorAll('input, textarea')].map((e) => e.className)`);
-  ok(`(h) clicks: no rename field (${fields.length} hidden paste fields), no row opened in the Auto preview, no new modal, nothing reached the web`, J(fields.filter((c) => c !== "vll-paste-trap")) === "[]" && J(h2) === J({ inputs: 0, openRowsAuto: 0, modals: 1, net: 0, srcs: 0, webview: 0, opened: 0 }), J(h2));
+  ok("(h) clicks: no rename field, no row opened in the Auto preview, no new modal, nothing reached the web", J(h2) === J({ inputs: 0, openRowsAuto: 0, modals: 1, net: 0, srcs: 0, webview: 0, opened: 0 }), J(h2));
 
   // (i) the same samples outside the Settings window draw the same colours
   const sample = `(root) => { const q = (s) => root.querySelector(s); return [q('.vll-head .vll-title'), q('.vll-status'), q('.vll-tag'), q('.vll-icon-btn')]

@@ -27,7 +27,17 @@ const SUITES = [
   ["error-box", "theme=light", "1300x900"],
   ["error-box", "theme=dark", "1300x900"],
   ["hover-card", "skin=aurora&theme=light", "1300x1400"],
-  ["review-focus", "skin=aurora&theme=light", "1300x1400"]
+  ["review-focus", "skin=aurora&theme=light", "1300x1400"],
+  ["paste-pointer", "skin=default", "1300x1400"],
+  ["paste-pointer", "skin=default&os=win", "1300x1400"],
+  ["tag-colours", "skin=default", "1300x1000"],
+  ["pick-range", "skin=default", "1300x1400"],
+  ["status-list", "skin=default", "1300x1400"],
+  ["sort-status", "skin=default", "1300x1400"],
+  ["glide", "skin=default", "1300x1400"],
+  ["badge-contrast", "theme=dark", "1300x1400"],
+  ["link-tag", "skin=default", "1300x900"],
+  ["tag-fold", "skin=default", "1300x900"]
 ];
 
 const only = process.argv.slice(2);

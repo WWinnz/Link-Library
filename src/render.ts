@@ -4,25 +4,35 @@ import {
   librarySummary,
   linksToUrlList,
   statusOf,
-  nextStatus,
+  nextStatusId,
   ungroupedIndices,
   countStatuses,
-  STATUS_DOTS,
-  type DotStatus,
-  type LinkStatus
+  pickRange,
+  sortedByStatus,
+  statusSections,
+  BUILTIN_STATUSES,
+  tagColours,
+  type StatusDef,
+  type TagTone,
+  type Hsl,
+  prettyUrl
 } from "./linkOps";
 import { fetchOG, hostOf, originOf, type OGData } from "./ogFetch";
 import { createLiveWebview, type LiveWebview } from "./webview";
 import { attachDrag, firstBelow, itemsIn, itemAfter, opensOnHold } from "./drag";
 import { animateFold } from "./autoCollapse";
+import { registerPasteTarget } from "./pasteAtPointer";
+import { playMotion, rememberMotion } from "./glide";
+import { openLinkTagPicker, type LinkTagPicker } from "./linkTagPicker";
 
-/** Per status: the icon and name on a row's status pill, and the tooltip saying what a click does. */
-const STATUS_UI: Record<LinkStatus, { icon: string; name: string; hint: string }> = {
-  "in-progress": { icon: "loader", name: "In progress", hint: "In progress — click: mark extracted" },
-  extracted: { icon: "lightbulb", name: "Extracted", hint: "Extracted (learned, not applied yet) — click: mark done" },
-  done: { icon: "check", name: "Done", hint: "Done (applied) — click: archive" },
-  archived: { icon: "archive", name: "Archived", hint: "Archived (not used, kept as reference) — click: back to in progress" }
+/** What the built-in statuses mean, in a row pill's tooltip (a status Willy makes has only its name). */
+const STATUS_DETAIL: Record<string, string> = {
+  extracted: "learned, not applied yet",
+  done: "applied",
+  archived: "not used, kept as reference"
 };
+/** The status list this box reads (main.ts hands it over; a preview or the harness may not). */
+const statusListOf = (deps: RenderDeps): readonly StatusDef[] => deps.statuses?.() ?? BUILTIN_STATUSES;
 
 const copiedNotice = (n: number) => `Copied ${n} ${n === 1 ? "link" : "links"}`;
 
@@ -31,12 +41,12 @@ export interface RenderDeps {
   setCache: (url: string, data: OGData) => void;
   /** Resolve a tag's hue from the vault-wide registry (assigns + persists on first use). */
   tagHue: (tag: string) => number;
-  /** Open the add-link modal, optionally preselecting a sub-group. */
-  onAdd: (subgroup?: string) => void;
+  /** A tag's tone (`data.json` tagTones; Normal when it has none). */
+  tagTone: (tag: string) => TagTone;
   /** Open the bulk paste-to-add modal, optionally targeting a sub-group. */
   onBulkAdd: (subgroup?: string) => void;
-  /** Directly paste or drop links into this box or sub-group. */
-  onDirectPaste: (text: string, subgroup?: string) => Promise<{ added: number; skipped: number }>;
+  /** Links pasted with the pointer over this box (or one of its Mini-Groups), already read as links. */
+  onPasteLinks: (links: LinkItem[], subgroup?: string) => void;
   /** Persist a new block title (empty string removes it). */
   onRename: (title: string) => void;
   /** Persist a new label for the link at `index` (empty string removes the label). */
@@ -54,7 +64,9 @@ export interface RenderDeps {
   /** Open the tag editor for the box (`subgroup` undefined) or a Mini-Group. */
   onEditGroupTags: (subgroup?: string) => void;
   /** Open the edit modal for the link at `index`. */
-  onEdit: (index: number) => void;
+  /** Open Edit Link; `beforeStatusWrite` (render.ts) is called right before a write that changes the
+   * link's status, so a sorted box glides the row to its section (glide.ts). */
+  onEdit: (index: number, beforeStatusWrite?: () => void) => void;
   /**
    * Commit a drag: move the links at `indices` (one, or every picked link, in the order they
    * land) into `targetSubgroup` (undefined = ungrouped), positioned before the link whose
@@ -78,10 +90,29 @@ export interface RenderDeps {
   canLiveWebview: () => boolean;
   /**
    * Whether learning status is shown (the settings toggle). Display only: when false the status
-   * pill and the header dots are hidden by a class on the block — nothing about a link's
+   * pill and the header's status counts are hidden by a class on the block — nothing about a link's
    * `status` is read differently or written. A function so a settings change applies on refresh.
    */
   showStatus: () => boolean;
+  /** The Learning status list (data.json `statuses`, read by `readStatusList`): names, icons, colours
+   * and the click order. Absent, or answering undefined = today's four (`BUILTIN_STATUSES`). */
+  statuses?: () => readonly StatusDef[] | undefined;
+  /** Sort by Learning status, the switch on the box header: store ON (`groupBy: "status"`) or OFF. Absent = no switch. */
+  onSetGroupBy?: (on: boolean) => void;
+  /** Set (a name) or remove (null) a link's one tag, written at once (spec "The link tag"). Absent = no
+   * tag icon on the rows (settings previews); a link's chip is still drawn. */
+  onSetLinkTag?: (index: number, tag: string | null) => void;
+  /** Every tag in the vault, most used first, for the link tag picker (a vault scan when a write emptied the cache). */
+  knownTags?: () => Promise<string[]>;
+  /** The tags known right now, without waiting for a scan: the picker opens with these. */
+  knownTagsNow?: () => string[];
+  /** While a popover is open, take Obsidian's keys (a pushed Scope; Esc → `onEscape`). Returns the release. */
+  trapKeys?: (onEscape: () => void) => () => void;
+  /** The key that names this box across the re-render a write causes (Glide's record). Absent = no glide. */
+  motionKey?: () => string;
+  /** A status section's fold state (kept in main.ts, not the note, so a write's re-render keeps it). Absent = open. */
+  isSectionOpen?: (statusKey: string) => boolean;
+  setSectionOpen?: (statusKey: string, open: boolean) => void;
   /** Create a new (initially empty) sub-group. Resolves false if the write was rejected. */
   onCreateSubgroup: (name: string) => Promise<boolean>;
   /** Rename a sub-group (renaming onto an existing name merges the two). Resolves false if rejected. */
@@ -131,10 +162,19 @@ export interface OpenRow {
   close: () => void;
 }
 
+/**
+ * Per window (a pop-out has its own document): the box picked in last, the one Backspace / Delete
+ * asks about when two boxes hold picks. A box that empties gives it up, so a box still holding picks
+ * always answers (review 2026-12-11: before, an emptied owner let Backspace through to the note).
+ */
+const keysOwner = new WeakMap<Document, object>();
+
 /** Multi-select (Cmd/Ctrl+click on a row's empty part) — a row's view of the box's ephemeral selection. */
 interface SelectionCtx {
   /** Pick / unpick the link at `index` and repaint the selection. */
   toggle: (index: number) => void;
+  /** Shift+click: pick the run from the anchor to `index`, as the rows show (pickRange). */
+  extend: (index: number) => void;
   /**
    * What an action on this row applies to (its trash, a drag of it): every picked link
    * if this row is one of them, else just itself. Ascending index order.
@@ -237,15 +277,28 @@ export function renderLibrary(
   container.empty();
   container.addClass("vll-root");
   const block = container.createDiv({ cls: "vll-block" });
+  // Cmd/Ctrl+V with the pointer over this box adds links here (pasteAtPointer.ts). A settings
+  // preview (offline) never takes a paste.
+  if (deps.offline !== true) registerPasteTarget(block, (links, subgroup) => deps.onPasteLinks(links, subgroup));
 
-  // Learning status off = one class that hides the pills and the dots (CSS). The pill is the only
+  // Learning status off = one class that hides the row pills and the header's status counts (CSS). The pill is the only
   // thing that can change a link's `status`, so with it hidden nothing here can touch one.
-  const applyStatusShown = () => block.toggleClass("vll-status-off", !deps.showStatus());
+  // Sorted by Learning status is set here, at render, not by renderRows: a folded box never builds its
+  // rows, and a drag reads the class to take no links into it (render.ts aim).
+  const applyStatusShown = () => {
+    block.toggleClass("vll-status-off", !deps.showStatus());
+    block.toggleClass("vll-sorted", sortedByStatus(config, deps.showStatus()));
+  };
   applyStatusShown();
 
   // Links picked with Cmd/Ctrl+click on the empty part of their row. Ephemeral (not persisted):
   // a selection only exists to be deleted, and that write re-renders the block anyway.
   const selected = new Set<number>();
+  // Shift+click picks a run, as in a file list (spec 2026-12-11): from the anchor (the last row
+  // picked or unpicked with Cmd/Ctrl+click) on top of what was picked when the anchor was set.
+  let anchor: number | null = null;
+  let base = new Set<number>();
+  const keysToken = {};
 
   const head = block.createDiv({ cls: "vll-head" });
   // Whole-block minimize — same idea as a group's collapse, persisted so a write
@@ -267,7 +320,9 @@ export function renderLibrary(
     // showing a gap. Expand all opens Mini-Groups only, so it is also off in a box that has none.
     // Auto collapse turns them off too (dimmed, not hidden, by design).
     for (const btn of Array.from(head.querySelectorAll<HTMLButtonElement>(".vll-icon-btn--rows"))) {
-      btn.disabled = auto() || blockCollapsed || (btn.hasClass("vll-icon-btn--groups") && !config.subgroups?.length);
+      // (sorted by Learning status, the sections are what it opens: always some)
+      btn.disabled =
+        auto() || blockCollapsed || (btn.hasClass("vll-icon-btn--groups") && !config.subgroups?.length && !sortedByStatus(config, deps.showStatus()));
     }
   };
   /**
@@ -320,21 +375,28 @@ export function renderLibrary(
   applyCollapsed();
   const titleEl = head.createSpan({ cls: "vll-title", text: config.title ?? "Link Library" });
   makeTitleEditable(titleEl, config.title ?? "", deps);
-  // Left: what the box is — title, how many links, its tags, one dot per status in use.
+  // Left: what the box is — title, how many links and one count pill per status in use (the counts
+  // stay together, Willy 2026-12-13), then its tags.
   renderCount(head, "vll-count", config.links.length);
-  renderGroupTags(head, deps, undefined);
-  renderStatusDots(head, config.links);
+  renderStatusCounts(head, config.links, statusListOf(deps));
+  renderGroupTags(head, deps, undefined, blockDisposers);
   // "N selected ✕": there only while links are picked; a click (or Esc) drops the selection.
   const selectedPill = head.createEl("button", {
     cls: "vll-selected-count vll-hidden",
-    attr: { "aria-label": "Clear the selection (Esc)" }
+    attr: { "aria-label": "Esc clears · Backspace or Delete deletes them" }
   });
-  // Right: the two text pills, then the icon buttons. The pills are built once per render
-  // (not per renderRows), so their listeners live in blockDisposers; renderHeader() refills
-  // the icon group.
+  // Right: the Add Link pill, then the icon buttons. The pill is built once per render (not per
+  // renderRows); renderHeader() refills the icon group.
   const headRight = head.createDiv({ cls: "vll-head-actions" });
+  const onSetGroupBy = deps.onSetGroupBy;
+  if (onSetGroupBy)
+    makeSortSwitch(headRight, config.groupBy === "status", (on) => {
+      // Glide: a switch of view moves every row (glide.ts); rowsRegion is built just below
+      const motion = deps.motionKey?.();
+      if (motion) rememberMotion(motion, rowsRegion, { whole: true });
+      onSetGroupBy(on);
+    });
   makeAddLinkPill(headRight, "Add one or more links to this box", () => deps.onBulkAdd());
-  renderPasteSection(headRight, deps, undefined, blockDisposers);
   const headActions = headRight.createSpan({ cls: "vll-icon-group" });
 
   const rowsRegion = block.createDiv({ cls: "vll-rows" });
@@ -355,18 +417,44 @@ export function renderLibrary(
         ?.setAttr("aria-label", on && n > 1 ? `Delete the ${n} selected links` : "Delete link");
     }
   };
+  // Nothing picked: no anchor to run from, and the keys go back to whichever box still holds picks.
+  const forgetAnchor = () => {
+    anchor = null;
+    base = new Set();
+    if (keysOwner.get(block.doc) === keysToken) keysOwner.delete(block.doc);
+  };
   const clearSelection = () => {
+    forgetAnchor();
     if (!selected.size) return;
     selected.clear();
     syncSelection();
   };
   selectedPill.onclick = clearSelection;
-  const onEscape = (ev: KeyboardEvent) => {
-    if (ev.key === "Escape") clearSelection();
+  // Keys while links are picked, in the capture phase: CodeMirror would otherwise take Backspace in
+  // Live Preview and delete note text. Backspace / Delete asks to delete them (the trash's confirm),
+  // in the box picked in last only, never from a text field or under a dialog. Any other key drops
+  // the picks and does its usual job, so typing in the note never deletes a link.
+  const onKey = (ev: KeyboardEvent) => {
+    if (!selected.size || ev.isComposing) return;
+    if (["Shift", "Meta", "Control", "Alt", "CapsLock"].includes(ev.key)) return;
+    const del = ev.key === "Backspace" || ev.key === "Delete";
+    // Duck-typed: a pop-out window has its own Element class, and the target may be the document.
+    const t = ev.target as Element | null;
+    const inField = typeof t?.closest === "function" && !!t.closest("input, textarea, select");
+    const owner = keysOwner.get(block.doc);
+    if (del && (!owner || owner === keysToken) && !inField && !block.doc.querySelector(".modal-container")) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      deps.onRequestBulkDelete([...selected].sort((a, b) => a - b));
+      return;
+    }
+    if (block.doc.querySelector(".modal-container")) return; // a dialog's own keys (Esc closes it, Enter answers it)
+    clearSelection();
   };
   // A press anywhere else drops the selection too: another row, a header, a button, the note
   // around the block. What does NOT drop it:
   //  - Cmd/Ctrl held: that is picking (or unpicking) one more;
+  //  - Shift held on a row of this box: that is picking a run (its click does it);
   //  - a press on a picked row: dragging it carries them all and its trash deletes them all
   //    (a plain click on such a row unpicks on the click instead — see the row's onclick);
   //  - a press inside a dialog: that is the confirm for something done to the selection.
@@ -376,16 +464,18 @@ export function renderLibrary(
     const target = ev.target;
     if (target instanceof Node && target.instanceOf(Element)) {
       if (rowsRegion.contains(target) && target.closest(".vll-row--selected")) return;
+      if (ev.shiftKey && rowsRegion.contains(target) && target.closest(".vll-row")) return;
       if (target.closest(".modal-container")) return;
     }
     clearSelection();
   };
   const doc = block.doc;
-  doc.addEventListener("keydown", onEscape);
+  doc.addEventListener("keydown", onKey, true);
   doc.addEventListener("pointerdown", onPressElsewhere, true);
   blockDisposers.push(() => {
-    doc.removeEventListener("keydown", onEscape);
+    doc.removeEventListener("keydown", onKey, true);
     doc.removeEventListener("pointerdown", onPressElsewhere, true);
+    if (keysOwner.get(doc) === keysToken) keysOwner.delete(doc);
   });
 
   const flushRows = () => {
@@ -398,27 +488,58 @@ export function renderLibrary(
     rowsBuilt = true;
     flushRows();
     rowsRegion.empty();
+    // Sort by Learning status: one section per status instead of the Mini-Groups (read at every
+    // render: the Learning status setting can change under a block that stays on screen).
+    const sorted = sortedByStatus(config, deps.showStatus()); // (its class: applyStatusShown)
 
     const subgroupNames = config.subgroups ?? [];
-    if (config.links.length === 0 && subgroupNames.length === 0) {
-      rowsRegion.createDiv({
-        cls: "vll-empty",
-        text: 'No links yet — use "Paste Link" above, or edit the JSON directly.'
-      });
+    if (!sorted && config.links.length === 0 && subgroupNames.length === 0) {
+      fillEmpty(rowsRegion.createDiv({ cls: "vll-empty" }));
       makeAddSubgroupControl(rowsRegion, deps);
       return;
     }
 
+    // The link indices as the rows show on screen; rows in a closed Mini-Group have no box and don't count.
+    const shownOrder = () =>
+      Array.from(rowsRegion.querySelectorAll<HTMLElement>(".vll-row"))
+        .filter((r) => r.getClientRects().length > 0)
+        .map((r) => Number(r.dataset.index));
     const selectCtx: SelectionCtx = {
       toggle: (i) => {
         if (selected.has(i)) selected.delete(i);
         else selected.add(i);
+        if (selected.size) {
+          anchor = i;
+          base = new Set(selected);
+          keysOwner.set(block.doc, keysToken);
+        } else forgetAnchor(); // the last pick undone: a later Shift+click starts afresh (review 2026-12-11)
+        syncSelection();
+      },
+      extend: (i) => {
+        const next = pickRange(shownOrder(), anchor, i, base);
+        if (anchor === null || !shownOrder().includes(anchor)) {
+          anchor = i; // the first Shift+click with nothing to start from starts here
+          base = new Set(next);
+        }
+        selected.clear();
+        for (const x of next) selected.add(x);
+        keysOwner.set(block.doc, keysToken);
         syncSelection();
       },
       actsOn: (i) => (selected.has(i) ? [...selected].sort((a, b) => a - b) : [i]),
       clear: clearSelection
     };
     const rowArgs = [deps, isDisposed, rowDisposers, renderRows, live, rowsRegion, lazyFavicon, selectCtx] as const;
+
+    if (sorted) {
+      // Every section, empty ones too, and no CREATE MINI-GROUP bar: the sections are the statuses.
+      for (const sec of statusSections(config.links, statusListOf(deps))) {
+        renderStatusSection(rowsRegion, sec, config.links, rowCtls, ...rowArgs);
+      }
+      syncSelection();
+      playGlide();
+      return;
+    }
 
     // Ungrouped rows get their own wrapper so a drag has a real drop container
     // for "no sub-group" (and an empty one still has a hit area).
@@ -436,6 +557,12 @@ export function renderLibrary(
 
     makeAddSubgroupControl(rowsRegion, deps);
     syncSelection(); // rows were just rebuilt (e.g. a refresh): repaint whatever is still picked
+    playGlide();
+  };
+  // The render a status click or a switch caused: play the glide recorded before the write (glide.ts).
+  const playGlide = () => {
+    const motion = deps.motionKey?.();
+    if (motion) playMotion(motion, rowsRegion);
   };
 
   // Build rows on demand. A collapsed box skips row-building entirely on open, so a
@@ -453,12 +580,18 @@ export function renderLibrary(
     // folds every Mini-Group and also closes any link that is open.
     const off = auto() ? " (off while Auto collapse is on)" : ""; // they stay, dimmed (applyCollapsed)
     makeIconBtn(headActions, "chevrons-up-down", `Expand all Mini-Groups${off}`, () => {
-      for (const s of Array.from(rowsRegion.querySelectorAll(":scope > .vll-subgroup"))) s.addClass("vll-subgroup--open");
+      for (const s of Array.from(rowsRegion.querySelectorAll<HTMLElement>(":scope > .vll-subgroup"))) {
+        s.addClass("vll-subgroup--open");
+        if (s.dataset.status !== undefined) deps.setSectionOpen?.(s.dataset.status, true); // a section's fold is kept
+      }
     }).addClass("vll-icon-btn--rows", "vll-icon-btn--groups");
     makeIconBtn(headActions, "chevrons-down-up", `Collapse all${off}`, () => rowCtls.forEach((c) => c.close())).addClass("vll-icon-btn--rows");
     // The last three sit in the same columns as every row's copy / edit / delete below.
     // Copy takes the box's own links — the ones in no Mini-Group (each Mini-Group has its own Copy).
-    const loose = ungroupedIndices(config.links, config.subgroups).map((i) => config.links[i]);
+    // Sorted by Learning status there are no Mini-Groups on screen: every link.
+    const loose = sortedByStatus(config, deps.showStatus())
+      ? config.links
+      : ungroupedIndices(config.links, config.subgroups).map((i) => config.links[i]);
     makeIconBtn(headActions, "copy", "Copy the links", () =>
       void copyToClipboard(linksToUrlList(loose), copiedNotice(loose.length))
     ).disabled = loose.length === 0;
@@ -483,6 +616,10 @@ export function renderLibrary(
     refresh: () => {
       applyStatusShown();
       renderHeader();
+      // The box header's count pills are built once per render: a new status list (Manage status)
+      // draws them again in place. Mini-Group headers come back with the rows.
+      head.querySelector(":scope > .vll-status-counts")?.replaceWith(renderStatusCounts(head, config.links, statusListOf(deps)));
+      refitTags(head); // counts shown / hidden / redrawn beside the title: the tags may (un)fold
       if (rowsBuilt) renderRows();
     },
     // Master Expand All / Collapse All on a Link Library drives this per box (box level only —
@@ -569,59 +706,94 @@ export function renderLibraryFrame(
   return { titleEl, body, syncMasterBtns };
 }
 
-/** Link count of a box / Mini-Group: a bare number in the header, spelled out for the tooltip. */
+/**
+ * Link count of a box / Mini-Group: a grey pill with the link icon and the number, spelled out for the
+ * tooltip (spec "Header counts", Willy's pick Icon pills). It keeps the class it had (`vll-count` on a
+ * box): harness suites click and measure it. The library frame draws its own count elsewhere.
+ */
 function renderCount(parent: HTMLElement, cls: string, n: number): void {
-  parent.createSpan({ cls, text: String(n), attr: { "aria-label": `${n} ${n === 1 ? "link" : "links"}` } });
+  const pill = parent.createSpan({ cls: `${cls} vll-count-pill`, attr: { "aria-label": `${n} ${n === 1 ? "link" : "links"}` } });
+  setIcon(pill.createSpan({ cls: "vll-count-icon" }), "link");
+  pill.createSpan({ text: String(n) });
 }
 
 /**
- * Header dots: a coloured dot and a number for each status in use (in progress, the default,
- * has none). All of them are always in the DOM and `is-zero` hides the empty ones, so a status
- * click can update the counts in place before the write lands (see `bumpDots`).
+ * Header counts by status (spec "Header counts"): one pill per listed status in the list's order, then
+ * Unknown, each with the status's icon and number in its colours; In progress counts too. All of them
+ * are in the DOM and `is-zero` hides the ones not in use, so a status click can move a count in place
+ * before the write lands (see `bumpCounts`).
  */
-function renderStatusDots(parent: HTMLElement, links: LinkItem[]): void {
-  const wrap = parent.createSpan({ cls: "vll-status-dots" });
-  const counts = countStatuses(links);
-  for (const k of STATUS_DOTS) {
-    const dot = wrap.createSpan({ cls: `vll-dot vll-dot--${k}`, attr: { "data-k": k } });
-    // The mark is an SVG circle on purpose (see .vll-dot-mark in styles.css): a small CSS box
-    // with border-radius stops being round at app zoom levels that don't land on whole pixels.
-    const mark = dot.createSvg("svg", { cls: "vll-dot-mark", attr: { viewBox: "0 0 10 10", "aria-hidden": "true" } });
-    mark.createSvg("circle", {
-      attr:
-        k === "unknown"
-          ? { cx: "5", cy: "5", r: "3.25", fill: "none", stroke: "currentColor", "stroke-width": "1.5", "stroke-dasharray": "2.2 1.9" }
-          : { cx: "5", cy: "5", r: "4", fill: "currentColor" }
-    });
-    dot.createSpan({ cls: "vll-dot-num" });
-    setDot(dot, k, counts[k]);
-  }
+function renderStatusCounts(parent: HTMLElement, links: LinkItem[], list: readonly StatusDef[]): HTMLElement {
+  const wrap = parent.createSpan({ cls: "vll-status-counts" });
+  const c = countStatuses(links, list);
+  const one = (k: string, def: StatusDef | null, n: number) => {
+    const el = wrap.createSpan({ cls: "vll-stc", attr: { "data-k": k, "data-name": def?.name ?? "Unknown status" } });
+    paintStatus(el, def);
+    setIcon(el.createSpan({ cls: "vll-stc-icon" }), def?.icon ?? "help-circle");
+    el.createSpan({ cls: "vll-stc-num" });
+    setCount(el, n);
+  };
+  for (const s of list) one(s.id, s, c.byId[s.id]);
+  one("unknown", null, c.unknown);
+  return wrap;
 }
 
-function setDot(dot: HTMLElement, k: DotStatus, n: number): void {
-  dot.querySelector(".vll-dot-num")?.setText(String(n));
-  dot.setAttr("aria-label", `${n} ${k}`);
-  dot.toggleClass("is-zero", n === 0);
+/** A count pill's number and tooltip (`3 In progress`), hidden at 0; the group's tooltip lists the pills in use. */
+function setCount(el: HTMLElement, n: number): void {
+  el.querySelector(".vll-stc-num")?.setText(String(n));
+  el.setAttribute("aria-label", `${n} ${el.dataset.name ?? ""}`);
+  el.toggleClass("is-zero", n === 0);
+  const wrap = el.parentElement;
+  if (!wrap) return;
+  const inUse = Array.from(wrap.querySelectorAll<HTMLElement>(".vll-stc:not(.is-zero)"));
+  wrap.toggleClass("is-empty", inUse.length === 0); // no status in use at all: the wrapper goes too
+  if (inUse.length) wrap.setAttribute("aria-label", inUse.map((e) => e.getAttribute("aria-label")).join(" · "));
+  else wrap.removeAttribute("aria-label");
 }
 
-/** Move one link from `from` to `to` in the dots of the row's Mini-Group (if it has one) and of its box. */
-function bumpDots(row: HTMLElement, from: LinkStatus, to: LinkStatus): void {
+/** Move one link from `from` to `to` in the counts of the row's Mini-Group (if it has one) and of its box. */
+function bumpCounts(row: HTMLElement, from: string, to: string): void {
   const heads = [
     row.closest(".vll-subgroup")?.querySelector(":scope > .vll-subgroup-head"),
     row.closest(".vll-block")?.querySelector(":scope > .vll-head")
   ];
   for (const head of heads) {
     for (const [k, delta] of [[from, -1], [to, 1]] as const) {
-      if (k === "in-progress") continue; // the default has no dot
-      const dot = head?.querySelector<HTMLElement>(`.vll-dot[data-k="${k}"]`);
-      if (dot) setDot(dot, k, Number(dot.textContent) + delta);
+      const el = head?.querySelector<HTMLElement>(`.vll-stc[data-k="${CSS.escape(k)}"]`);
+      if (el) setCount(el, Number(el.querySelector(".vll-stc-num")?.textContent ?? 0) + delta);
     }
   }
 }
 
 /**
- * "Add Link" pill for box / Mini-Group headers — same look as the Paste Link pill (reuses its
- * CSS class; none of the paste behaviour). Opens the dialog that takes one link or many.
+ * Sort by Learning status, the switch before Add Link (spec; Willy's look 3 of five, 2026-12-13): the
+ * layers icon and an ON / OFF badge (no words since Willy 2026-12-14), one width in both states. It shows the stored value;
+ * Learning status off hides it (CSS) and the box draws its Mini-Groups while the key stays.
+ */
+function makeSortSwitch(parent: HTMLElement, on: boolean, onSet: (on: boolean) => void): void {
+  const sw = parent.createEl("button", {
+    cls: `vll-sort-switch${on ? " is-on" : ""}`,
+    attr: {
+      "aria-label": on
+        ? "Sort by Learning status: On. Links can't be dragged while it is on."
+        : "Sort by Learning status: Off. Turn on to sort this box's links by Learning status.",
+      "aria-pressed": String(on)
+    }
+  });
+  setIcon(sw.createSpan({ cls: "vll-sort-icon" }), "layers");
+  // No words: the icon and the badge (Willy 2026-12-14, after trying "Status"); the tooltip above names it.
+  sw.createSpan({ cls: "vll-sort-badge", text: on ? "ON" : "OFF" });
+  sw.addEventListener("mousedown", (ev) => ev.stopPropagation()); // keep CM6 from placing a cursor
+  sw.onclick = (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation(); // a header click folds the box
+    onSet(!on);
+  };
+}
+
+/**
+ * "Add Link" pill for box / Mini-Group headers (class `vll-paste-section`, from the pill it once
+ * sat beside). Opens the dialog that takes one link or many.
  */
 function makeAddLinkPill(parent: HTMLElement, ariaLabel: string, onOpen: () => void): void {
   const pill = parent.createDiv({
@@ -731,14 +903,13 @@ function renderSubgroupSection(
   const chev = header.createSpan({ cls: "vll-chev" });
   setIcon(chev, "chevron-right");
   const titleEl = header.createSpan({ cls: "vll-subgroup-title", text: name });
-  // Same order as the box header: title, link count, tags, status dots — then the actions on the right.
+  // Same order as the box header: title, link count, status counts, tags — then the actions on the right.
   const groupLinks = indices.map((i) => linksArr[i]);
   renderCount(header, "vll-subgroup-count", indices.length);
-  renderGroupTags(header, deps, name);
-  renderStatusDots(header, groupLinks);
+  renderStatusCounts(header, groupLinks, statusListOf(deps));
+  renderGroupTags(header, deps, name, rowDisposers);
   const right = header.createDiv({ cls: "vll-head-actions" });
   makeAddLinkPill(right, `Add one or more links to '${name}'`, () => deps.onBulkAdd(name));
-  renderPasteSection(right, deps, name, rowDisposers); // rebuilt with the rows, so rowDisposers is right here
   // Copy / tags / delete, in the same three columns as the rows of this group.
   const icons = right.createSpan({ cls: "vll-icon-group" });
   makeIconBtn(icons, "copy", "Copy the links", () =>
@@ -758,10 +929,7 @@ function renderSubgroupSection(
 
   const body = section.createDiv({ cls: "vll-subgroup-body" });
   if (indices.length === 0) {
-    body.createDiv({
-      cls: "vll-subgroup-empty",
-      text: "No links in this Mini-Group yet — add one and assign it here, or drag one in."
-    });
+    fillEmpty(body.createDiv({ cls: "vll-subgroup-empty" })); // keeps its class: the drag-gap hide rule
   } else {
     for (const index of indices) {
       rowCtls.push(
@@ -775,19 +943,106 @@ function renderSubgroupSection(
 }
 
 /**
+ * One status section of a box sorted by Learning status (spec "Sort by Learning status"): drawn with
+ * the Mini-Group section's classes, so folding, Auto collapse (key `status:<id>`), Expand / Collapse all
+ * and the look come for free, but none of a Mini-Group's own controls — no rename, delete, tags,
+ * reorder or Add Link. Its header: the status name, one count pill in its colour, a copy icon in the
+ * rows' delete column. It carries `data-status`, never `data-subgroup` (paste and drag read that as
+ * a Mini-Group to put links in). Its fold state lives in main.ts, so a write's re-render keeps it.
+ */
+function renderStatusSection(
+  parent: HTMLElement,
+  sec: { key: string; def: StatusDef | null; indices: number[] },
+  linksArr: LinkItem[],
+  rowCtls: RowCtl[],
+  deps: RenderDeps,
+  isDisposed: () => boolean,
+  rowDisposers: Array<() => void>,
+  reRender: () => void,
+  live: LiveHost,
+  dragRoot: HTMLElement,
+  lazyFavicon: (rowEl: HTMLElement, load: () => void) => void,
+  selection: SelectionCtx
+): void {
+  const auto = deps.autoCollapse?.() === true;
+  const open = auto ? deps.autoOpenMiniGroup?.() === `status:${sec.key}` : deps.isSectionOpen?.(sec.key) ?? true;
+  const section = parent.createDiv({ cls: `vll-subgroup vll-status-section${open ? " vll-subgroup--open" : ""}` });
+  section.dataset.status = sec.key;
+  const header = section.createDiv({ cls: "vll-subgroup-head" });
+  setIcon(header.createSpan({ cls: "vll-chev" }), "chevron-right");
+  const name = sec.def?.name ?? "Unknown status";
+  header.createSpan({ cls: "vll-subgroup-title", text: name });
+  const count = header.createSpan({ cls: "vll-stc vll-section-count", attr: { "aria-label": `${sec.indices.length} ${name}` } });
+  paintStatus(count, sec.def);
+  setIcon(count.createSpan({ cls: "vll-stc-icon" }), sec.def?.icon ?? "help-circle");
+  count.createSpan({ cls: "vll-stc-num", text: String(sec.indices.length) });
+  const links = sec.indices.map((i) => linksArr[i]);
+  const icons = header.createDiv({ cls: "vll-head-actions" }).createSpan({ cls: "vll-icon-group" });
+  makeIconBtn(icons, "copy", "Copy the links", () => void copyToClipboard(linksToUrlList(links), copiedNotice(links.length))).disabled =
+    links.length === 0;
+  header.onclick = () => {
+    if (deps.autoCollapse?.() === true) return; // the pointer decides
+    const next = !section.hasClass("vll-subgroup--open");
+    section.toggleClass("vll-subgroup--open", next);
+    deps.setSectionOpen?.(sec.key, next);
+  };
+  const body = section.createDiv({ cls: "vll-subgroup-body" });
+  // Empty: the empty Mini-Group's dashed card (Willy 2026-12-14) with its own words — not the paste prompt,
+  // since a paste here gets the default status, not this one.
+  if (sec.indices.length === 0) {
+    const card = body.createDiv({ cls: "vll-section-empty" });
+    card.createDiv({ cls: "vll-empty-topic", text: "No links yet" });
+    card.createDiv({ cls: "vll-empty-detail", text: "Click a link's status, or pick one in Edit link, to move it here." });
+  }
+  for (const index of sec.indices) {
+    rowCtls.push(renderRow(body, linksArr[index], index, deps, isDisposed, rowDisposers, reRender, live, dragRoot, lazyFavicon, selection));
+  }
+  // Collapse all folds it too, and the fold is kept.
+  rowCtls.push({
+    close: () => {
+      section.removeClass("vll-subgroup--open");
+      deps.setSectionOpen?.(sec.key, false);
+    }
+  });
+}
+
+/**
+ * Paint a tag (`.vll-tag` or `.vll-tag-chip`) in its hue and tone: the light and dark fill / ink
+ * pairs come from `tagColours` (linkOps), so one table drives the drawing and the contrast check.
+ * styles.css picks the pair for the mode and keeps the fill / ink mixes (High Contrast).
+ */
+export function applyTagColour(el: HTMLElement, hue: number, tone: TagTone): void {
+  const css = ([h, s, l]: Hsl) => `hsl(${h} ${s}% ${l}%)`;
+  el.style.setProperty("--vll-tag-hue", String(hue));
+  for (const mode of ["light", "dark"] as const) {
+    const { fill, ink } = tagColours(hue, tone, mode);
+    el.style.setProperty(`--vll-tag-fill-${mode}`, css(fill));
+    el.style.setProperty(`--vll-tag-ink-${mode}`, css(ink));
+  }
+}
+
+/**
  * Tag chips on a box / Mini-Group header. Click them to edit. With no tags there is nothing
  * here at all — the tag icon among the header's action icons opens the same editor.
  */
-function renderGroupTags(parent: HTMLElement, deps: RenderDeps, subgroup: string | undefined): void {
+function renderGroupTags(
+  parent: HTMLElement,
+  deps: RenderDeps,
+  subgroup: string | undefined,
+  disposers: Array<() => void>
+): void {
   const tags = deps.getGroupTags(subgroup).slice(0, MAX_TAGS);
   if (!tags.length) return;
   const wrap = parent.createSpan({
     cls: "vll-tags vll-group-tags",
     attr: { role: "button", tabindex: "0", "aria-label": "Edit tags" }
   });
-  for (const t of tags) {
-    const chip = wrap.createSpan({ cls: "vll-tag", text: t });
-    chip.style.setProperty("--vll-tag-hue", String(deps.tagHue(t)));
+  for (const t of tags) applyTagColour(wrap.createSpan({ cls: "vll-tag", text: t }), deps.tagHue(t), deps.tagTone(t));
+  if (tags.length > 1) {
+    // Not a `.vll-tag`: a count of the hidden ones, never read or painted as a tag. Its own aria-label is
+    // Obsidian's tooltip for it (a `title` here showed beside the wrap's "Edit tags" tooltip).
+    wrap.createSpan({ cls: "vll-tag-more", text: `+${tags.length - 1}`, attr: { "aria-label": tags.slice(1).join(", ") } });
+    foldTagsToFit(parent, wrap, disposers);
   }
   const open = (e: Event) => {
     e.stopPropagation(); // a Mini-Group header click would otherwise collapse the group
@@ -802,239 +1057,52 @@ function renderGroupTags(parent: HTMLElement, deps: RenderDeps, subgroup: string
   });
 }
 
-const PASTE_IDLE = "Paste Link";
-// The paste / copy shortcut as this machine's keyboard has it: Cmd on a Mac, Ctrl elsewhere.
-const MOD = Platform.isMacOS ? "Cmd" : "Ctrl";
-const COPY_NOT_PASTE = `Link Library: press ${MOD}+V to paste a link — ${MOD}+C copies instead`;
-
 /**
- * Inline click-to-paste pill for adding web links directly into a box or Mini-Group. Sits in
- * the header's actions (dashed theme border, glow when armed); takes Cmd/Ctrl+V after a click,
- * and a URL dropped on it.
+ * Header tags (Willy 2026-12-14, pick B2): every tag while they stay on the title's line; when they
+ * would drop to a line of their own, the first one + "+N" (`.is-folded`, CSS), and every tag again
+ * once there is room. Checked whenever the header's width or the title's size changes (a skin's font):
+ * a zero-height probe gives the width, since the header's own size changes when the tags fold and
+ * watching it would loop ResizeObserver; the title's size never depends on the fold (the header wraps,
+ * it doesn't squeeze). What changes in place beside the title (the status counts on refresh) calls
+ * `refitTags(head)`. Off the page (Reading view drops far sections and puts the same elements back;
+ * Obsidian builds a block before attaching it) or in a hidden tab it waits: the next size refits.
+ * Disconnected by the header's own disposers (review of 070c6c7: disconnecting on the first
+ * detached callback left a re-attached header never folding again).
  */
-function renderPasteSection(
-  parent: HTMLElement,
-  deps: RenderDeps,
-  subgroup: string | undefined,
-  disposers: Array<() => void>
-): HTMLElement {
-  const section = parent.createDiv({
-    cls: "vll-paste-section",
-    attr: {
-      tabindex: "0",
-      role: "button",
-      "aria-label": subgroup ? `Paste link into Mini-Group '${subgroup}'` : "Paste link into this box",
-      title: `Click, then press ${MOD}+V (or drop a URL here) · URL / web links only · Esc to cancel`
-    }
+const tagFolds = new WeakMap<HTMLElement, () => void>();
+const refitTags = (head: HTMLElement): void => tagFolds.get(head)?.();
+function foldTagsToFit(head: HTMLElement, wrap: HTMLElement, disposers: Array<() => void>): void {
+  const title = head.querySelector<HTMLElement>(":scope > .vll-title, :scope > .vll-subgroup-title");
+  if (!title) return;
+  const probe = head.createDiv({ cls: "vll-fold-probe" });
+  let last = "";
+  const fit = () => {
+    // not laid out (detached, a hidden tab, the title swapped for its rename field): forget the
+    // size, so whatever comes next refits
+    if (!wrap.isConnected || !title.isConnected || !probe.offsetWidth) return void (last = "");
+    wrap.removeClass("is-folded");
+    if (wrap.offsetTop >= title.offsetTop + title.offsetHeight) wrap.addClass("is-folded"); // dropped below the title
+  };
+  const RO = (head.win as unknown as typeof globalThis).ResizeObserver;
+  const ro = new RO(() => {
+    const size = `${probe.offsetWidth} ${title.offsetWidth}x${title.offsetHeight}`;
+    if (size === last) return;
+    last = size;
+    fit();
   });
+  ro.observe(probe);
+  ro.observe(title);
+  tagFolds.set(head, fit);
+  disposers.push(() => ro.disconnect());
+}
 
-  // Invisible textarea trap so Chromium/Electron reliably dispatches native paste events
-  const trap = section.createEl("textarea", {
-    cls: "vll-paste-trap",
-    attr: {
-      tabindex: "-1",
-      "aria-hidden": "true",
-      autocomplete: "off",
-      autocorrect: "off",
-      autocapitalize: "off",
-      spellcheck: "false"
-    }
-  });
+// The paste shortcut as this machine's keyboard has it: Cmd on a Mac, Ctrl elsewhere.
+const MOD = Platform.isMacOS ? "Cmd" : "Ctrl";
 
-  const iconEl = section.createSpan({ cls: "vll-paste-icon" });
-  setIcon(iconEl, "link");
-
-  // Compact pill that lives in the box / Mini-Group header (next to the count pill),
-  // so every status text stays short — the full hint is in the `title` tooltip.
-  const titleEl = section.createSpan({ cls: "vll-paste-title", text: PASTE_IDLE });
-  // Only visible while armed ("Ready") — CSS hides it again in processing/success/error.
-  section.createSpan({ cls: "vll-paste-hint", text: "· Esc to cancel" });
-
-  let isProcessing = false;
-
-  const setActive = (active: boolean) => {
-    if (isProcessing) return;
-    section.toggleClass("is-active", active);
-    if (active) {
-      setIcon(iconEl, "clipboard-paste");
-      titleEl.setText(`Ready · ${MOD}+V`);
-    } else {
-      setIcon(iconEl, "link");
-      titleEl.setText(PASTE_IDLE);
-    }
-  };
-
-  const handlePaste = async (text: string) => {
-    if (isProcessing || !text.trim()) return;
-    isProcessing = true;
-    section.addClass("is-processing");
-    setIcon(iconEl, "loader-2");
-    titleEl.setText("Adding…");
-    trap.value = "";
-
-    try {
-      const res = await deps.onDirectPaste(text, subgroup);
-      if (res.added > 0) {
-        section.removeClass("is-processing");
-        section.addClass("is-success");
-        setIcon(iconEl, "check");
-        titleEl.setText(`Added ${res.added}!`);
-        window.setTimeout(() => {
-          section.removeClass("is-success");
-          isProcessing = false;
-          setActive(false);
-          trap.blur();
-          section.blur();
-        }, 1200);
-      } else {
-        section.removeClass("is-processing");
-        section.addClass("is-error");
-        setIcon(iconEl, "alert-circle");
-        titleEl.setText(res.skipped > 0 ? "Skipped (invalid / duplicate)" : "No valid link");
-        window.setTimeout(() => {
-          section.removeClass("is-error");
-          isProcessing = false;
-          setActive(false);
-          trap.blur();
-          section.blur();
-        }, 1800);
-      }
-    } catch {
-      section.removeClass("is-processing");
-      isProcessing = false;
-      setActive(false);
-    }
-  };
-
-  const readFromClipboard = async () => {
-    try {
-      if (navigator.clipboard && navigator.clipboard.readText) {
-        const text = await navigator.clipboard.readText();
-        if (text && text.trim()) {
-          void handlePaste(text);
-          return true;
-        }
-      }
-    } catch {
-      // Fallback
-    }
-    return false;
-  };
-
-  const onSectionClick = (e: MouseEvent) => {
-    e.stopPropagation();
-    setActive(true);
-    trap.focus();
-  };
-
-  const onTrapPaste = (e: ClipboardEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const text = e.clipboardData?.getData("text") ?? "";
-    if (text) void handlePaste(text);
-  };
-
-  const onTrapKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      setActive(false);
-      trap.blur();
-      section.blur();
-      return;
-    }
-    // Friendly hint if the user presses the copy shortcut instead of paste
-    if ((e.metaKey || e.ctrlKey) && (e.key === "c" || e.key === "C" || e.code === "KeyC")) {
-      e.stopPropagation(); // the pill's own key handler shows the same hint: once is enough
-      new Notice(COPY_NOT_PASTE);
-      return;
-    }
-    // Fallback if native paste is delayed
-    if ((e.metaKey || e.ctrlKey) && (e.key === "v" || e.key === "V" || e.code === "KeyV")) {
-      window.setTimeout(() => {
-        if (!isProcessing) {
-          void readFromClipboard();
-        }
-      }, 40);
-    }
-  };
-
-  const onSectionKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      setActive(false);
-      trap.blur();
-      section.blur();
-      return;
-    }
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      e.stopPropagation();
-      setActive(true);
-      trap.focus();
-      return;
-    }
-    if ((e.metaKey || e.ctrlKey) && (e.key === "c" || e.key === "C" || e.code === "KeyC")) {
-      new Notice(COPY_NOT_PASTE);
-      return;
-    }
-    if ((e.metaKey || e.ctrlKey) && (e.key === "v" || e.key === "V" || e.code === "KeyV")) {
-      e.preventDefault();
-      e.stopPropagation();
-      void readFromClipboard();
-    }
-  };
-
-  const onDragOver = (e: DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    section.addClass("is-dragover");
-  };
-  const onDragLeave = (e: DragEvent) => {
-    e.stopPropagation();
-    section.removeClass("is-dragover");
-  };
-  const onDrop = (e: DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    section.removeClass("is-dragover");
-    const uriList = e.dataTransfer?.getData("text/uri-list");
-    const plainText = e.dataTransfer?.getData("text/plain");
-    const text = uriList || plainText || "";
-    if (text) void handlePaste(text);
-  };
-
-  section.addEventListener("click", onSectionClick);
-  section.addEventListener("keydown", onSectionKeyDown);
-  section.addEventListener("focus", () => {
-    setActive(true);
-    trap.focus();
-  });
-
-  trap.addEventListener("paste", onTrapPaste);
-  trap.addEventListener("keydown", onTrapKeyDown);
-  trap.addEventListener("blur", (e) => {
-    const related = e.relatedTarget as Node | null;
-    if (related && section.contains(related)) return;
-    setActive(false);
-  });
-
-  section.addEventListener("dragover", onDragOver);
-  section.addEventListener("dragleave", onDragLeave);
-  section.addEventListener("drop", onDrop);
-
-  disposers.push(() => {
-    section.removeEventListener("click", onSectionClick);
-    section.removeEventListener("keydown", onSectionKeyDown);
-    trap.removeEventListener("paste", onTrapPaste);
-    trap.removeEventListener("keydown", onTrapKeyDown);
-    section.removeEventListener("dragover", onDragOver);
-    section.removeEventListener("dragleave", onDragLeave);
-    section.removeEventListener("drop", onDrop);
-  });
-
-  return section;
+/** An empty box or Mini-Group: a dashed box, centred, saying how to add a link (spec 2026-12-06). */
+function fillEmpty(el: HTMLElement): void {
+  el.createDiv({ cls: "vll-empty-topic", text: "No links yet" });
+  el.createDiv({ cls: "vll-empty-detail", text: `Please add a link, or paste one with ${MOD}+V.` });
 }
 
 /** "+ Add sub-group" — inline create, same input-swap idiom as `makeTitleEditable`. */
@@ -1143,14 +1211,21 @@ function makeSubgroupTitleEditable(titleEl: HTMLElement, current: string, deps: 
  * click never expands the row or opens the link. Works in both modes.
  */
 function renderStatusToggle(rowHead: HTMLElement, link: LinkItem, index: number, deps: RenderDeps): void {
-  const cur = statusOf(link);
+  const list = statusListOf(deps);
+  const cur = statusOf(link, list);
   if (cur === "unknown") {
     // A status this version doesn't know (newer plugin version, or a typo in the JSON).
     // Say so and write nothing: cycling would overwrite a value we can't interpret.
     const raw = link.status ?? "";
     const shown = raw.length > 40 ? `${raw.slice(0, 40)}…` : raw; // the note can hold anything; keep the message short
-    const label = `Unknown status "${shown}". If a newer version of the plugin wrote it, update the plugin; otherwise fix the value in the note's source.`;
-    const mark = rowHead.createEl("button", { cls: "vll-status vll-status--unknown", attr: { "aria-label": label } });
+    // No `status` key reads as In progress; once that status is gone from the list the link is Unknown,
+    // and the fix is the list, not a newer plugin (Part 1 review I3).
+    const label =
+      link.status === undefined
+        ? 'No status, and "In progress" is not in your status list. Add In progress back in Settings → Manage status, or pick a status for it in Edit Link.'
+        : `Unknown status "${shown}". If a newer version of the plugin wrote it, update the plugin; otherwise fix the value in the note's source.`;
+    const mark = rowHead.createEl("button", { cls: "vll-status", attr: { "aria-label": label } });
+    paintStatus(mark, null);
     fillStatusPill(mark, "help-circle", "Unknown");
     mark.addEventListener("mousedown", (ev) => ev.stopPropagation()); // keep CM6 from placing a cursor
     mark.onclick = (ev) => {
@@ -1160,11 +1235,18 @@ function renderStatusToggle(rowHead: HTMLElement, link: LinkItem, index: number,
     };
     return;
   }
-  const btn = rowHead.createEl("button", {
-    cls: `vll-status vll-status--${cur}`,
-    attr: { "aria-label": STATUS_UI[cur].hint }
-  });
-  fillStatusPill(btn, STATUS_UI[cur].icon, STATUS_UI[cur].name);
+  const def = (id: string) => list.find((s) => s.id === id) as StatusDef; // `cur` and what follows it are listed
+  // The tooltip says what the status is and what a click makes it.
+  const show = (id: string) => {
+    const s = def(id);
+    // own entries only: a status id like "constructor" must not read Object.prototype (Part 1 review)
+    const detail = Object.prototype.hasOwnProperty.call(STATUS_DETAIL, s.id) ? STATUS_DETAIL[s.id] : undefined;
+    btn.setAttr("aria-label", `${s.name}${detail ? ` (${detail})` : ""} — click: ${def(nextStatusId(list, id)).name}`);
+    paintStatus(btn, s);
+    fillStatusPill(btn, s.icon, s.name);
+  };
+  const btn = rowHead.createEl("button", { cls: "vll-status" });
+  show(cur);
   btn.addEventListener("mousedown", (ev) => ev.stopPropagation()); // keep CM6 from placing a cursor
   let clicked = false;
   btn.onclick = (ev) => {
@@ -1172,19 +1254,39 @@ function renderStatusToggle(rowHead: HTMLElement, link: LinkItem, index: number,
     ev.stopPropagation();
     if (clicked) return; // one write per render — a 2nd click before re-render would hit the conflict guard
     clicked = true;
-    // Optimistic: advance the pill + the header dots now, so the click feels done before the write lands.
-    const next = nextStatus(cur);
-    btn.removeClass(`vll-status--${cur}`);
-    btn.addClass(`vll-status--${next}`);
-    btn.setAttr("aria-label", STATUS_UI[next].hint);
-    fillStatusPill(btn, STATUS_UI[next].icon, STATUS_UI[next].name);
-    bumpDots(btn, cur, next);
+    // Optimistic: advance the pill + the header counts now, so the click feels done before the write lands.
+    const next = nextStatusId(list, cur);
+    show(next);
+    bumpCounts(btn, cur, next);
+    // Glide: where everything is now, for the render the write causes (glide.ts). Sorted boxes only —
+    // with the switch OFF a status click draws exactly what it drew before (no glow, no glide).
+    const rowsEl = btn.closest<HTMLElement>(".vll-block.vll-sorted .vll-rows");
+    const motion = deps.motionKey?.();
+    if (rowsEl && motion) rememberMotion(motion, rowsEl, { whole: false, url: link.url });
     deps.onToggleStatus(index); // re-renders from disk
   };
 }
 
-/** A status pill's content: the icon on the left, then the status name. */
-function fillStatusPill(pill: HTMLElement, icon: string, name: string): void {
+/**
+ * Colour a status pill (a row's, or a header count's) for one status; `null` = Unknown (dashed). One of
+ * the `vll-st--*` classes picks the colour in styles.css; a hue status also carries its tag colours at
+ * tone Normal for both modes, so a Light / Dark switch repaints it without a re-render.
+ */
+export function paintStatus(el: HTMLElement, def: StatusDef | null): void {
+  for (const c of Array.from(el.classList)) if (c.startsWith("vll-st--")) el.removeClass(c);
+  if (!def) return el.addClass("vll-st--unknown");
+  if (typeof def.colour !== "number") return el.addClass(`vll-st--${def.colour}`);
+  el.addClass("vll-st--hue");
+  const css = ([h, s, l]: Hsl) => `hsl(${h} ${s}% ${l}%)`;
+  for (const mode of ["light", "dark"] as const) {
+    const { fill, ink } = tagColours(def.colour, "normal", mode);
+    el.style.setProperty(`--vll-st-fill-${mode}`, css(fill));
+    el.style.setProperty(`--vll-st-ink-${mode}`, css(ink));
+  }
+}
+
+/** A status pill's content: the icon on the left, then the status name. Manage status draws its pills with it too. */
+export function fillStatusPill(pill: HTMLElement, icon: string, name: string): void {
   pill.empty();
   setIcon(pill.createSpan({ cls: "vll-status-icon" }), icon);
   pill.createSpan({ cls: "vll-status-label", text: name });
@@ -1199,7 +1301,7 @@ function makeRowTitleEditable(titleEl: HTMLElement, link: LinkItem, index: numbe
   titleEl.addClass("vll-row-title--editable");
   titleEl.setAttr("aria-label", "Click to rename label");
   titleEl.onclick = (ev) => {
-    if (ev.ctrlKey || ev.metaKey) return;
+    if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return; // the row's click: open the link / pick
     ev.stopPropagation(); // don't also expand/collapse the row
     const current = link.label ?? "";
     const input = createEl("input");
@@ -1239,15 +1341,6 @@ function makeRowTitleEditable(titleEl: HTMLElement, link: LinkItem, index: numbe
   };
 }
 
-function prettyUrl(url: string): string {
-  try {
-    const u = new URL(url);
-    return u.hostname.replace(/^www\./, "") + u.pathname.replace(/\/$/, "");
-  } catch {
-    return url;
-  }
-}
-
 function hostInitial(url: string): string {
   const h = hostOf(url);
   return (h[0] ?? "?").toUpperCase();
@@ -1261,7 +1354,7 @@ function hostInitial(url: string): string {
  * `update()` lets a later OG fetch swap in the page's declared <link rel=icon>.
  * `offline`: the letter badge straight away, no request at all.
  */
-function renderFavicon(
+export function renderFavicon(
   parent: HTMLElement,
   url: string,
   cachedFavicon?: string,
@@ -1309,6 +1402,7 @@ function renderRow(
 ): RowCtl {
   const row = parent.createDiv({ cls: "vll-row" });
   row.dataset.index = String(index); // also how the box finds this row to paint its selection
+  row.dataset.url = link.url; // Glide finds the row again after the re-render by its link (glide.ts)
 
   const rowHead = row.createDiv({ cls: "vll-row-head" });
   const lead = rowHead.createDiv({ cls: "vll-lead" });
@@ -1325,15 +1419,63 @@ function renderRow(
   const updateFavicon = favicon.update;
   const titleEl = rowHead.createSpan({ cls: "vll-row-title", text: link.label ?? prettyUrl(link.url) });
   makeRowTitleEditable(titleEl, link, index, deps);
+  // The link's one tag, after its name (spec "The link tag"): a click opens the picker, like the row's
+  // tag icon. role=button: a press on it neither drags the row (drag.ts NO_DRAG) nor picks / opens it.
+  // It opens at once with the tags known so far and fills in when the vault scan ends (a write
+  // empties the cache, so the next scan can take a while); a re-render of the row closes it.
+  let tagPicker: LinkTagPicker | null = null;
+  rowDisposers.push(() => tagPicker?.close());
+  const openTagPicker = (anchor: HTMLElement) => {
+    const onSet = deps.onSetLinkTag;
+    if (!onSet || !anchor.isConnected) return;
+    const picker = (tagPicker = openLinkTagPicker(anchor, {
+      current: link.tag ?? null,
+      known: deps.knownTagsNow?.() ?? [],
+      paint: (el, tag) => applyTagColour(el, deps.tagHue(tag), deps.tagTone(tag)),
+      onPick: (tag) => onSet(index, tag),
+      trapKeys: deps.trapKeys
+    }));
+    void deps.knownTags?.().then((known) => picker.setKnown(known));
+  };
+  if (link.tag) {
+    const chip = rowHead.createSpan({
+      cls: "vll-row-tag",
+      attr: deps.onSetLinkTag ? { role: "button", tabindex: "0", "aria-label": `Tag: ${link.tag}. Change the tag` } : {}
+    });
+    applyTagColour(chip.createSpan({ cls: "vll-tag", text: link.tag }), deps.tagHue(link.tag), deps.tagTone(link.tag));
+    if (deps.onSetLinkTag) {
+      chip.onclick = (ev) => {
+        ev.stopPropagation();
+        openTagPicker(chip);
+      };
+      chip.onkeydown = (ev) => {
+        if (ev.key !== "Enter" && ev.key !== " ") return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        openTagPicker(chip);
+      };
+    }
+  }
   // Empty space: a click here bubbles to the row (expand), Cmd/Ctrl+click picks the row.
   rowHead.createSpan({ cls: "vll-row-spacer" });
   rowHead.createSpan({ cls: "vll-row-host", text: hostOf(link.url) });
   renderStatusToggle(rowHead, link, index, deps); // between host and the row's action icons
 
-  // Every row ends with the same three actions, in the same columns as the header icons above it.
+  // Every row ends with the same actions: tag (spec "The link tag": always shown, like the header's),
+  // copy, edit, delete.
   const trail = rowHead.createDiv({ cls: "vll-trail" });
+  if (deps.onSetLinkTag) {
+    const tagBtn = makeIconBtn(trail, "tag", link.tag ? `Tag: ${link.tag}` : "Add a tag", () => openTagPicker(tagBtn));
+  }
   makeIconBtn(trail, "copy", "Copy link", () => void copyToClipboard(link.url, "Link copied"));
-  makeIconBtn(trail, "pencil", "Edit link", () => deps.onEdit(index));
+  makeIconBtn(trail, "pencil", "Edit link", () =>
+    deps.onEdit(index, () => {
+      // A status picked in Edit Link moves the row like a pill click does: sorted boxes only (glide.ts)
+      const rowsEl = row.closest<HTMLElement>(".vll-block.vll-sorted .vll-rows");
+      const motion = deps.motionKey?.();
+      if (rowsEl && motion) rememberMotion(motion, rowsEl, { whole: false, url: link.url });
+    })
+  );
   // Asks first (a confirm dialog) — one stray click must not lose a link. On a picked row the
   // trash takes every picked link; on any other row, just that row.
   makeIconBtn(trail, "trash-2", "Delete link", () => deps.onRequestBulkDelete(selection.actsOn(index))).addClass(
@@ -1369,6 +1511,11 @@ function renderRow(
   deps.rowGroup.add(self);
   rowDisposers.push(() => deps.rowGroup.delete(self)); // rows are rebuilt on re-render — don't keep dead ones
   rowHead.onclick = (ev) => {
+    // Shift (or Cmd/Ctrl+Shift) + click anywhere on the row = pick the run up to it, as in a file list.
+    if (ev.shiftKey) {
+      selection.extend(index);
+      return;
+    }
     // Ctrl/Cmd+click on the title = open the link right away, no need to expand the row first.
     // Ctrl/Cmd+click anywhere else on the row (its empty part, the domain) = pick / unpick it.
     if (ev.ctrlKey || ev.metaKey) {
@@ -1389,7 +1536,10 @@ function renderRow(
     open();
   };
   rowClosers.set(row, close);
-  attachRowDrag(row, rowHead, dragRoot, deps, rowDisposers, reRender, isDisposed, selection);
+  // Sort by Learning status on: no link drag at all (Willy 2026-12-13) — a press is still a click.
+  if (!dragRoot.closest(".vll-block")?.hasClass("vll-sorted")) {
+    attachRowDrag(row, rowHead, dragRoot, deps, rowDisposers, reRender, isDisposed, selection);
+  }
   attachHoverPreview(rowHead, row, link, deps, isDisposed, updateFavicon, rowDisposers);
 
   return { close };
@@ -1438,6 +1588,9 @@ function attachRowDrag(
     onLift: () => party().forEach((r) => rowClosers.get(r)?.()),
     together: party,
     aim: (y, hit) => {
+      // A box sorted by Learning status takes no links by drag (Willy 2026-12-13, pick A): no gap opens
+      // in it, so the gap stays where it last was.
+      if (hit.closest(".vll-block.vll-sorted")) return null;
       const head = hit.closest<HTMLElement>(".vll-subgroup-head, .vll-head");
       const owner = head?.parentElement;
       if (head && owner && scope.contains(head)) {

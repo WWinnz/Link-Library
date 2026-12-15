@@ -1,6 +1,6 @@
 {
   "name": "link-library",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Turn a code block into a link library: boxes of web links with preview cards, tags, drag and drop, and reading status.",
   "main": "main.js",
   "scripts": {
@@ -21,6 +21,7 @@
   "license": "MIT",
   "devDependencies": {
     "@codemirror/state": "6.5.0",
+    "@codemirror/view": "6.38.6",
     "@types/node": "^20.11.0",
     "esbuild": "0.20.2",
     "eslint": "^9.39.5",

@@ -41,4 +41,9 @@ for (const m of src.matchAll(/"([a-z][a-z0-9-]*)"/g)) {
   if (!icons[m[1]] && existsSync(f)) icons[m[1]] = readFileSync(f, "utf8").replace(/<!--[\s\S]*?-->/g, "").trim();
 }
 writeFileSync(path.join(here, "icons.js"), `window.__ICONS = ${JSON.stringify(icons)};\n`);
-console.log(`bundle.js built from ${repo}; ${Object.keys(icons).length} icons embedded`);
+// Every Lucide icon, for mockups that pick from all of them (an icon picker's "More icons").
+const all = {};
+for (const f of readdirSync(iconDir).filter((f) => f.endsWith(".svg")))
+  all[f.slice(0, -4)] = readFileSync(path.join(iconDir, f), "utf8").replace(/<!--[\s\S]*?-->/g, "").replace(/\s+/g, " ").trim();
+writeFileSync(path.join(here, "icons-all.js"), `window.__ALL_ICONS = ${JSON.stringify(all)};\n`);
+console.log(`bundle.js built from ${repo}; ${Object.keys(icons).length} icons embedded (${Object.keys(all).length} in icons-all.js)`);

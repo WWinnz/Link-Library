@@ -89,7 +89,7 @@ const LABEL: Record<PreviewKind, string> = {
 };
 const NOTE: Record<PreviewKind, string> = {
   theme: "Changes every colour of the block, in light and dark mode.",
-  status: "Off hides the pills and the dots. Saved statuses are kept.",
+  status: "Off hides the status pills on links and headers. Saved statuses are kept.",
   live: "On adds this button to an open link. This is a drawing: nothing loads.",
   collapse: "On: boxes open folded. Off: they open expanded.",
   auto: "Works here even while the setting is off.",
@@ -112,9 +112,9 @@ function sampleDeps(box: LibraryConfig, s: PreviewSettings, over: Partial<Render
     }),
     setCache: none,
     tagHue: (tag) => TAG_HUES.get(tag) ?? 220,
-    onAdd: none,
+    tagTone: () => "normal", // the previews' sample tags keep today's look
     onBulkAdd: none,
-    onDirectPaste: () => Promise.resolve({ added: 0, skipped: 0 }),
+    onPasteLinks: none,
     onRename: none,
     onRenameLink: none,
     onToggleStatus: none,

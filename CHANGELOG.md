@@ -1,5 +1,68 @@
 # Changelog
 
+## 1.1.0
+
+Links get a tag and are shown by Learning status, paste works where the pointer
+is, Edit Tags and Manage tags are rebuilt, and every dialog shares one look.
+Notes need no change: a fence from 1.0.x opens as it was.
+
+**Paste where the pointer is**
+
+- Cmd/Ctrl+V adds links to the box or Mini-Group under the pointer, and the
+  **Paste Link** pill is gone. The note you are typing in keeps its own paste.
+- A popup lists every pasted link with its site icon. New ones come ticked; one
+  saved in another box says where and can be added here too; one already here
+  cannot be ticked. Only **Add** adds: ×, Esc, a click outside and **Cancel** do
+  nothing. The Add Link dialog warns about a link saved elsewhere in the vault.
+- An empty box or Mini-Group shows a dashed card that says how a link gets there.
+
+**Link tags and Learning status**
+
+- A link can carry one tag (a tag icon on its row, a chip after the name). The
+  tag joins the vault's tag list: renaming a tag renames it on links too, and
+  **Manage tags** counts it.
+- **Sort by Learning status**: a switch on a box header shows its links in one
+  section per status. Moving a link's status moves it to its section; rows glide
+  to the new place (not with reduced motion).
+- Header counts are icon pills: the total, then one pill per status in use. Tags
+  that would drop below the title fold into the first one plus "+N".
+- **Manage status** (Settings): rename, recolour, reorder by drag, add, pick the
+  default, choose an icon from 36 or from every Obsidian icon, delete. A deleted
+  status moves its links to a status you choose, in every note, or changes
+  nothing at all if one note cannot be rewritten.
+- **Edit Link** has a button per status, in the list's colours.
+
+**Tags**
+
+- **Edit Tags** takes tags as pills in one field (Enter or a comma adds,
+  Backspace removes, three at most).
+- **Manage tags** lists every tag with a real-size preview, name, colour (ten
+  dots, a rainbow bar or a hex code), a tone (Soft, Normal, Strong) and where it
+  is used.
+
+**Dialogs and picking**
+
+- Every dialog (Add Link, Edit Link, confirmations, Insert) shares one look, a
+  bigger ×, and a hover on every button.
+- Shift+click picks a run of links like a file list; Backspace or Delete asks to
+  delete the picked links.
+
+**Scroll**
+
+- A save keeps Live Preview on the same content and puts the note back if a
+  save leaves it scrolled to the very bottom by itself. A drag right after a
+  drop no longer shakes the box.
+
+**Commands and listing**
+
+- The commands **Add link to box** and **Manage tags** are removed (use **Add
+  Link** on a box header and **Manage tags** in Settings). **Insert link box**
+  is now **Insert link box (Single Box)** and **Insert library** is **Insert
+  library box**; their ids are unchanged.
+- No `:has` selectors, no `createElement` calls, and `!important` stays only on
+  the drag cursor.
+- The README comes in English and Thai, and the manifest carries a funding link.
+
 ## 1.0.1
 
 Fixes from the Obsidian Community directory's automated review of 1.0.0.

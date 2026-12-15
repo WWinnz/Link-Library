@@ -34,6 +34,9 @@ where `.vll-modal` maps the same token names to Obsidian's variables.
   --vll-text-faint: #6c6f85;
   /* Fills and edges use --vll-accent; text in the accent colour uses --vll-accent-text. */
   --vll-accent: #9873f7;
+  /* the Sort by Learning status ON badge: accent share in its mix with black (Willy: 75%); a dark theme
+     with a light accent lowers it so the white "ON" reads at 4.5:1 (selfcheck) */
+  --vll-badge-on-mix: 75%;
   --vll-accent-text: #6a3ad8; /* was #8a5cf5 (3.5:1): 4.5:1 on a hovered CREATE bar too */
   --vll-accent-soft: color-mix(in srgb, var(--vll-accent) 6%, transparent);
   --vll-on-accent: #1e1e2e; /* was #eff1f5 (3.0:1 on the accent): dark words read at 4.8:1 */
@@ -104,6 +107,7 @@ body.theme-dark .vll-root {
   --vll-text-muted: #9ba2c0; /* was #8e95b3: 4.3:1 on a hovered row in a Mini-Group */
   --vll-text-faint: #a1a8c9;
   --vll-accent: #9065f6; /* was #8a5cf5: tuned so text on an accent fill reaches 4.5:1 */
+  --vll-badge-on-mix: 75%;
   --vll-accent-text: #a68af9;
   --vll-accent-soft: color-mix(in srgb, var(--vll-accent) 6%, transparent);
   --vll-on-accent: #11111b; /* was #1e1e2e: 4.8:1 on the accent */
@@ -167,7 +171,7 @@ body.theme-dark .vll-root {
   font-size: var(--font-ui-large);
   color: var(--vll-text-head);
   /* Optical nudge: the header centres the title's line, but the tails of p, y, g hang under
-     it, so a mixed-case title reads lower than the count and dots beside it. One pixel up
+     it, so a mixed-case title reads lower than the count pills beside it. One pixel up
      balances that (an all-capitals title sits a touch high instead). */
   position: relative;
   top: -1px;
@@ -202,83 +206,93 @@ body.theme-dark .vll-root {
   padding: 0 2px;
 }
 
-/* Learning status switched off in settings: the pill on each link and the dots on the headers
-   are hidden — and that is all. Nothing is removed from the note; switching it back on shows
-   every status as it was. */
+/* Learning status switched off in settings: the pill on each link and the status counts on the
+   headers are hidden — and that is all (the link count stays). Nothing is removed from the note;
+   switching it back on shows every status as it was. */
 .vll-status-off .vll-status,
-.vll-status-off .vll-status-dots {
+.vll-status-off .vll-status-counts {
   display: none;
 }
 
-/* --- status colours: one token per status, shared by the row pill and the header dot --- */
-.vll-status--in-progress,
-.vll-dot--in-progress {
+/* --- status colours: one class per colour (render.ts paintStatus), shared by the row pill and the
+   header count; the four originals keep today's tokens --- */
+.vll-st--blue {
   --vll-st: var(--vll-st-blue);
   --vll-st-words: var(--vll-st-words-in-progress);
 }
-.vll-status--extracted,
-.vll-dot--extracted {
+.vll-st--yellow {
   --vll-st: var(--vll-st-yellow);
   --vll-st-words: var(--vll-st-words-extracted);
 }
-.vll-status--done,
-.vll-dot--done {
+.vll-st--green {
   --vll-st: var(--vll-st-green);
   --vll-st-words: var(--vll-st-words-done);
 }
 
-/* Status dots on a box / Mini-Group header: a coloured dot and how many links carry that
-   status. All four are in the DOM; `is-zero` hides the ones not in use. */
-.vll-status-dots {
+/* Header counts (spec "Header counts", Willy's pick Icon pills, 2026-12-11): the link count as a grey
+   pill with the link icon, then one pill per status in use in the status list's order, each with the
+   status's icon and number in the row pill's colours (tinted fill, a 35 % border, its words colour).
+   The height is the shared header pill height (`--vll-pill-h`, below). `.vll-root` lifts the pill over
+   `.vll-subgroup-count` (later in the file), so a Mini-Group's pill is the box's (final review). */
+.vll-root .vll-count-pill {
+  gap: 4px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--vll-bg-hover);
+  font-size: var(--font-ui-small);
+  font-weight: 600;
+}
+.vll-count-icon,
+.vll-stc-icon {
+  display: inline-flex;
+  flex: none;
+}
+.vll-count-icon svg,
+.vll-stc-icon svg {
+  width: 13px;
+  height: 13px;
+}
+.vll-status-counts {
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 12px;
-  white-space: nowrap;
+  gap: 8px;
 }
-/* Nothing in use: the wrapper would still cost a flex gap in the header. */
-.vll-status-dots:not(:has(.vll-dot:not(.is-zero))) {
+/* Nothing in use (`is-empty`, set with `is-zero` in render.ts): the wrapper would still cost a
+   flex gap in the header. */
+.vll-status-counts.is-empty,
+.vll-stc.is-zero {
   display: none;
 }
-/* Vertical alignment of a dot and its number is tied to the number's TEXT BASELINE, not to the
-   middle of a box. A browser rounds a line of text to whole screen pixels, and how it rounds
-   changes with the app zoom — centring the dot in the line's box left it up to 2 screen pixels
-   below its digits at some zoom levels (0.91x) and above them at others (2x). On the baseline
-   the dot follows the digits wherever they land. `line-height: 1` for the same reason: extra
-   leading above and below the digits is not split evenly once rounded. */
-.vll-dot {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  line-height: 1;
-  color: var(--vll-text-muted);
-  font-size: var(--font-ui-small);
-  font-variant-numeric: tabular-nums;
-}
-.vll-dot.is-zero {
-  display: none;
-}
-/* The dot is an SVG circle (built in render.ts), not a CSS box rounded with border-radius.
-   At app zoom levels where a small box doesn't land on whole pixels (0.9x, 1.1x, 1.2x, 1.44x)
-   the browser snaps its width and height separately — 9x8 pixels, say — and the "circle" is
-   visibly not round, differently for each dot. SVG shapes are drawn as geometry, so the
-   circle stays round at every zoom. The SVG holds an 8px disc in a 10px box (r=4 of 10 units).
-   Sized and placed in em against the number's baseline: 0.77em tall (10px at 13px text) with
-   its bottom 0.03em under the baseline puts the disc's centre at the middle of the digits. */
-.vll-dot-mark {
+.vll-stc {
   flex: none;
-  width: 0.77em;
-  height: 0.77em;
-  position: relative;
-  top: 0.03em;
-  color: rgb(var(--vll-st));
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--vll-pill-h);
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: var(--font-ui-small);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--vll-st-words);
+  background: rgba(var(--vll-st), 0.14);
+  border: 1px solid rgba(var(--vll-st), 0.35);
 }
-.vll-dot--archived .vll-dot-mark {
-  color: var(--vll-st-archived-dot);
+/* Grey sets no --vll-st, so the border shorthand above is dropped whole for it: the border is spelled
+   out here, as for the row's Archived pill. */
+.vll-stc.vll-st--grey {
+  color: var(--vll-st-words-archived);
+  background: var(--vll-st-archived-fill);
+  border: 1px solid var(--vll-st-archived-border);
 }
-/* A status this version doesn't know: a dashed ring (see render.ts), like its dashed row pill. */
-.vll-dot--unknown .vll-dot-mark {
+.vll-stc.vll-st--unknown {
   color: var(--vll-text-muted);
+  background: transparent;
+  border: 1px dashed var(--vll-text-muted);
 }
 
 /* Right side of a box / Mini-Group header: the two text pills, then the icon buttons. */
@@ -329,7 +343,8 @@ body.theme-dark .vll-root {
   color: var(--vll-danger);
   background: color-mix(in srgb, var(--vll-danger) 14%, transparent);
 }
-.vll-root .vll-icon-btn:focus-visible {
+.vll-root .vll-icon-btn:focus-visible,
+.vll-root button.vll-sort-switch:focus-visible {
   outline: 2px solid var(--vll-accent);
   outline-offset: 1px;
 }
@@ -403,7 +418,7 @@ body.theme-dark .vll-root {
     transition: none;
   }
 }
-/* A collapsed box keeps its whole header: Add Link, Paste Link, copy, tags and remove
+/* A collapsed box keeps its whole header: Add Link, copy, tags and remove
    all still work. Expand all / Collapse all have no rows to act on, so render.ts disables
    them — they show dimmed (the :disabled rule of .vll-icon-btn) rather than leaving a gap. */
 
@@ -445,8 +460,8 @@ body.theme-dark .vll-root {
    The dragged link / Mini-Group lifts into a card that follows the pointer; where it would
    land is an open gap in the list. */
 /* The item itself while its card is up: out of the way, still in its old place. */
-.vll-drag-src {
-  display: none !important;
+.vll-root .vll-drag-src {
+  display: none;
 }
 /* The gap. Its height and margins are set (and animated) by drag.ts. */
 .vll-drag-gap {
@@ -477,10 +492,13 @@ body.theme-dark .vll-root {
 .vll-drag-live .vll-row:hover {
   background: none;
 }
-.vll-drag-live .vll-row:hover > .vll-row-head .vll-row-grip {
+.vll-drag-live .vll-row:hover > .vll-row-head .vll-row-grip,
+.vll-block.vll-sorted .vll-row:hover > .vll-row-head .vll-row-grip {
   display: none;
 }
-.vll-drag-live .vll-row:hover > .vll-row-head .vll-chev {
+/* (Sorted by Learning status: links don't drag, so no grip offers it.) */
+.vll-drag-live .vll-row:hover > .vll-row-head .vll-chev,
+.vll-block.vll-sorted .vll-row:hover > .vll-row-head .vll-chev {
   display: inline-flex;
 }
 /* The lifted card. On <body>, with the block's own vll- classes so the skin still applies;
@@ -572,8 +590,9 @@ body.theme-dark .vll-root {
 .vll-lib-body.vll-drag-links .vll-rows > .vll-ungrouped {
   min-height: 14px;
 }
-/* The "no links yet" line gives way to the gap. */
-.vll-subgroup-body:has(> .vll-drag-gap:not(.is-dying)) > .vll-subgroup-empty {
+/* The "no links yet" line gives way to anything else in the list: the gap, or the links that
+   just landed there (until the re-render). */
+.vll-subgroup-empty:not(:only-child) {
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -601,10 +620,32 @@ body.theme-dark .vll-root {
   gap: 2px;
 }
 
-.vll-empty {
+/* An empty box or Mini-Group: a dashed box, centred, a topic line and a detail line (spec
+   2026-12-06). The theme's edge style, so High Contrast stays solid. The drag-gap rule
+   `.vll-subgroup-empty:not(:only-child)` above is more specific, so it still hides the box. */
+.vll-empty,
+.vll-subgroup-empty,
+.vll-section-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  text-align: center;
+  margin: 8px 0 4px;
+  padding: 18px 16px 16px;
+  border-radius: 10px;
+  border: 1px var(--vll-edge-style) var(--vll-pill-edge);
+  background: color-mix(in srgb, var(--vll-accent) 4%, transparent);
+}
+.vll-empty-topic {
+  color: var(--vll-text);
+  font-weight: 600;
+  font-size: var(--font-ui-medium);
+}
+.vll-empty-detail {
   color: var(--vll-text-muted);
   font-size: var(--font-ui-small);
-  padding: 8px 2px;
 }
 .vll-error {
   color: var(--vll-danger);
@@ -775,8 +816,9 @@ body.theme-dark .vll-root {
 }
 /* Learning-status pill between the host and the row's action icons: icon on the left, then the
    status name. One width for every status so the column lines up. Colour comes from --vll-st
-   (set per status near the top). !important on the surface: Obsidian restyles a <button>'s
-   background on hover. */
+   (set per status near the top). The surface is set in `.vll-root .vll-status` below: that
+   outranks Obsidian's `button:hover` and `button:focus-visible` without !important, while the
+   layout stays on the single class so `.vll-status-off .vll-status` can still hide the pill. */
 .vll-status {
   flex: none;
   box-sizing: border-box;
@@ -793,14 +835,16 @@ body.theme-dark .vll-root {
   line-height: 1;
   white-space: nowrap;
   border-radius: 999px;
-  /* The fill sits on a fixed base and the words have their own fixed colour, so a pill looks
-     the same on every theme's surface (Light words are a deeper shade: 4.5:1). */
-  border: 1px solid rgba(var(--vll-st), 0.5) !important;
-  background: linear-gradient(rgba(var(--vll-st), 0.14), rgba(var(--vll-st), 0.14)), var(--vll-st-base) !important;
-  color: var(--vll-st-words) !important;
-  box-shadow: none !important;
   cursor: pointer;
   transition: filter 120ms ease;
+}
+/* The fill sits on a fixed base and the words have their own fixed colour, so a pill looks
+   the same on every theme's surface (Light words are a deeper shade: 4.5:1). */
+.vll-root .vll-status {
+  border: 1px solid rgba(var(--vll-st), 0.5);
+  background: linear-gradient(rgba(var(--vll-st), 0.14), rgba(var(--vll-st), 0.14)), var(--vll-st-base);
+  color: var(--vll-st-words);
+  box-shadow: none;
 }
 .vll-status-icon {
   display: inline-flex;
@@ -813,27 +857,45 @@ body.theme-dark .vll-root {
 .vll-status:hover {
   filter: brightness(1.15);
 }
-/* Archived is the "set aside" state: neutral grey rather than a colour. */
-.vll-status--archived {
-  border-color: var(--vll-st-archived-border) !important;
-  background: var(--vll-st-archived-fill) !important;
-  color: var(--vll-st-words-archived) !important;
+/* Grey (Archived's colour, the "set aside" state): neutral rather than a colour. Grey sets no --vll-st,
+   so the border shorthand above is dropped for it: spelled out here (no border at all until 2026-12-13,
+   Willy asked for it). */
+.vll-root .vll-status.vll-st--grey {
+  border: 1px solid var(--vll-st-archived-border);
+  background: var(--vll-st-archived-fill);
+  color: var(--vll-st-words-archived);
 }
 .vll-status:focus-visible {
   outline: 2px solid var(--vll-accent);
   outline-offset: 1px;
 }
 /* Obsidian's native "Edit this block" flair on our blocks, hidden by main.ts (hideEditBlockButton).
-   !important because Obsidian shows the flair with its own hover rule. */
-.vll-native-edit-hidden {
-  display: none !important;
+   Spelled out to Live Preview's own depth so a theme's rule for the flair doesn't outrank it. */
+.markdown-source-view.mod-cm6 .cm-embed-block .vll-native-edit-hidden {
+  display: none;
 }
 /* A status this plugin version doesn't know: a dashed pill, and not a toggle (click only explains). */
-.vll-status--unknown {
-  border: 1px dashed var(--vll-text-muted) !important;
-  background: transparent !important;
-  color: var(--vll-text-muted) !important;
+.vll-root .vll-status.vll-st--unknown {
+  border: 1px dashed var(--vll-text-muted);
+  background: transparent;
+  color: var(--vll-text-muted);
   cursor: help;
+}
+/* A status made with a hue (Manage status): its tag colours at tone Normal on the built-ins' shape.
+   render.ts paintStatus sets the fill / ink of both modes; the mode selectors and the High Contrast
+   mixes are the ones `.vll-tag` uses. The border is the ink at 50 %, spelled out whole: a hue sets no
+   --vll-st, so the shared border shorthand is dropped for it (final review). Header count pills too. */
+.vll-root .vll-status.vll-st--hue,
+.vll-root .vll-stc.vll-st--hue {
+  background: color-mix(in srgb, var(--vll-st-fill-light) var(--vll-tag-fill-mix), transparent);
+  color: color-mix(in srgb, var(--vll-st-ink-light) var(--vll-tag-ink-mix), var(--vll-text));
+  border: 1px solid color-mix(in srgb, var(--vll-st-ink-light) 50%, transparent);
+}
+.theme-dark .vll-root .vll-status.vll-st--hue,
+.theme-dark .vll-root .vll-stc.vll-st--hue {
+  background: color-mix(in srgb, var(--vll-st-fill-dark) var(--vll-tag-fill-mix), transparent);
+  color: color-mix(in srgb, var(--vll-st-ink-dark) var(--vll-tag-ink-mix), var(--vll-text));
+  border: 1px solid color-mix(in srgb, var(--vll-st-ink-dark) 50%, transparent);
 }
 
 .vll-row-title {
@@ -883,26 +945,64 @@ body.theme-dark .vll-root {
   flex: none;
 }
 .vll-tag {
-  /* hue is set per-tag inline (deterministic from the tag name). Solid colours from the hue and
-     the mode only, so a tag reads the same on every theme's surface and in the modals
-     (selfcheck holds all ten hues to 4.5:1 in both modes). */
+  /* Solid colours from the tag's hue, tone and the mode only, so a tag reads the same on every
+     theme's surface and in the modals. render.ts applyTagColour sets --vll-tag-hue and the four
+     --vll-tag-{fill,ink}-{light,dark} from linkOps tagColours (selfcheck holds every hue × tone to
+     4.5:1); without them a tag draws today's Normal formula from its hue. */
   --vll-tag-hue: 220;
   /* The theme switches can turn the fill off and the ink to the text colour (High Contrast's
      outlined tags); at their defaults these are exactly the hue colours. */
-  background: color-mix(in srgb, hsl(var(--vll-tag-hue) 60% 90%) var(--vll-tag-fill-mix), transparent);
-  color: color-mix(in srgb, hsl(var(--vll-tag-hue) 55% 30%) var(--vll-tag-ink-mix), var(--vll-text));
+  background: color-mix(in srgb, var(--vll-tag-fill-light, hsl(var(--vll-tag-hue) 60% 90%)) var(--vll-tag-fill-mix), transparent);
+  color: color-mix(in srgb, var(--vll-tag-ink-light, hsl(var(--vll-tag-hue) 55% 30%)) var(--vll-tag-ink-mix), var(--vll-text));
   box-shadow: inset 0 0 0 var(--vll-tag-ring) currentColor;
   font-size: var(--font-ui-small);
-  /* A pill: fully round ends, and the side padding of the Add Link / Paste Link pills beside
-     it (round ends need that much room, or the text crowds the curve). */
+  /* A pill: fully round ends, and the side padding of the Add Link pill beside it (round ends
+     need that much room, or the text crowds the curve). */
   padding: 2px 11px;
   border-radius: 999px;
 }
 .theme-dark .vll-tag {
-  background: color-mix(in srgb, hsl(var(--vll-tag-hue) 28% 25%) var(--vll-tag-fill-mix), transparent);
-  color: color-mix(in srgb, hsl(var(--vll-tag-hue) 70% 82%) var(--vll-tag-ink-mix), var(--vll-text));
+  background: color-mix(in srgb, var(--vll-tag-fill-dark, hsl(var(--vll-tag-hue) 28% 25%)) var(--vll-tag-fill-mix), transparent);
+  color: color-mix(in srgb, var(--vll-tag-ink-dark, hsl(var(--vll-tag-hue) 70% 82%)) var(--vll-tag-ink-mix), var(--vll-text));
 }
 
+/* Header tags fold to the first one + "+N" when they would drop below the title (render.ts
+   foldTagsToFit; Willy 2026-12-14, pick B2). The probe measures the header's width only. */
+.vll-head,
+.vll-subgroup-head {
+  position: relative;
+}
+.vll-fold-probe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.vll-group-tags > .vll-tag-more,
+.vll-group-tags.is-folded > .vll-tag:not(:first-child) {
+  display: none;
+}
+/* the header pill height, like the tag beside it (not in the shared pill rule further down: that one
+   comes later at the same weight and would undo the `display: none` above) */
+.vll-group-tags.is-folded > .vll-tag-more {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--vll-pill-h);
+  line-height: 1;
+}
+/* "+N": a tag's shape and size (.vll-tag), dashed and muted — a count, not a tag */
+.vll-root .vll-group-tags .vll-tag-more {
+  padding: 0 10px;
+  border: 1px dashed color-mix(in srgb, var(--vll-text-muted) 70%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--vll-text-muted);
+  font-size: var(--font-ui-small);
+}
 /* Tags on a box / Mini-Group header — click to edit. With no tags nothing is drawn here; the
    tag icon among the header's action icons opens the same editor. */
 .vll-group-tags {
@@ -1154,11 +1254,6 @@ body.theme-dark .vll-root {
 .vll-subgroup--open > .vll-subgroup-body {
   display: block;
 }
-.vll-subgroup-empty {
-  color: var(--vll-text-muted);
-  font-size: var(--font-ui-small);
-  padding: 6px 9px;
-}
 /* The long dashed bar that adds something below: a Mini-Group under a box's rows, a Link Box
    under a library's boxes. */
 /* `.vll-root` in front of every plugin <button> / <input> rule: Obsidian (and themes) style bare
@@ -1209,10 +1304,9 @@ body.theme-dark .vll-root {
   outline: none;
 }
 
-/* --- Inline Paste Section (Click-to-Paste & Dropzone) --- */
+/* --- The Add Link pill (class name from the Paste Link pill it once sat beside) --- */
 /* Compact pill in the box / Mini-Group header, same oval shape + height as the count pill. */
 .vll-paste-section {
-  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1227,30 +1321,140 @@ body.theme-dark .vll-root {
   cursor: pointer;
   user-select: none;
   outline: none;
-  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
 }
-.vll-paste-trap {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: 0;
-  opacity: 0;
+/* Sort by Learning status, the switch before Add Link (spec; Willy's look 3 of five, 2026-12-13): one
+   line, the header pill height, one width ON and OFF. ON = the accent on the pill, its border and its icon,
+   the words in the text colour (accent words on their own tint were 2.5:1 in Light), the badge filled with
+   the accent darkened 25 % (5.6:1 Light / 6.8:1 Dark with white). Learning status off hides it. */
+.vll-root button.vll-sort-switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: var(--vll-pill-h);
+  margin: 0 6px 0 0;
+  padding: 0 10px;
+  border: 1px solid var(--vll-pill-edge);
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  color: var(--vll-text-muted);
+  font-size: var(--font-ui-smaller);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.vll-root button.vll-sort-switch .vll-sort-icon {
+  display: inline-flex;
+}
+.vll-root button.vll-sort-switch svg {
+  width: 15px;
+  height: 15px;
+}
+.vll-root button.vll-sort-switch:hover {
+  border-color: color-mix(in srgb, var(--vll-accent) 70%, transparent);
+  color: var(--vll-text);
+}
+.vll-root button.vll-sort-switch.is-on {
+  border-color: color-mix(in srgb, var(--vll-accent) 60%, transparent);
+  background: color-mix(in srgb, var(--vll-accent) 12%, transparent);
+  color: var(--vll-accent-text);
+}
+.vll-sort-badge {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 3.6em; /* a fixed width: ON and OFF keep the switch one width, so Add Link never moves */
+  padding: 1px 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--vll-text-muted) 22%, transparent);
+  color: var(--vll-text-muted);
+  font-size: 10px;
+  font-weight: var(--font-bold);
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+.vll-sort-switch.is-on .vll-sort-badge {
+  background: color-mix(in srgb, var(--vll-accent) var(--vll-badge-on-mix), #000);
+  color: #fff; /* plugin colours only outside the dialogs (selfcheck); white on the darkened accent */
+}
+.vll-root .vll-status-off button.vll-sort-switch {
+  display: none;
+}
+/* The link's one tag, after its name (spec "The link tag"): a header tag one size down; a click opens
+   the picker (linkTagPicker.ts). */
+.vll-row-tag {
+  display: inline-flex;
+  flex: none;
+  margin-left: 10px;
+  cursor: pointer;
+  border-radius: 999px;
+}
+.vll-row-tag .vll-tag {
+  font-size: var(--font-ui-smaller);
+  padding: 1px 9px;
+  line-height: 1.5;
+}
+.vll-row-tag:hover .vll-tag,
+.vll-row-tag:focus-visible .vll-tag {
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 60%, transparent);
+}
+/* Glide (glide.ts): the link whose status changed glows (or its folded section's header); a copy flies
+   into a folded header; the old view's frames fade out as copies; the new frames start hidden. */
+.vll-row--glow {
+  animation: vll-glow 1.4s ease-out;
+}
+@keyframes vll-glow {
+  from {
+    background: color-mix(in srgb, var(--vll-accent) 30%, transparent);
+  }
+  to {
+    background: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vll-row--glow {
+    animation: none;
+  }
+}
+.vll-glide-fly,
+.vll-glide-ghost {
+  position: fixed;
+  z-index: 40;
+  box-sizing: border-box;
   pointer-events: none;
-  border: none;
-  outline: none;
-  resize: none;
-  background: transparent;
-  color: transparent;
-  overflow: hidden;
+}
+/* while the box eases to its new height: clip, never `overflow: hidden` (a block formatting context
+   stops the frames' margins collapsing, so they sat low until the end — measured in the mockup) */
+.vll-root .vll-rows.vll-glide-clip {
+  overflow: clip;
+  overflow-clip-margin: 16px;
+}
+/* the new view's frames and the CREATE MINI-GROUP bar start hidden and fade in as the rows land */
+.vll-root .vll-rows.vll-glide-fade > .vll-subgroup {
+  transition:
+    border-color 260ms ease,
+    background-color 260ms ease,
+    box-shadow 260ms ease;
+}
+.vll-root .vll-rows.vll-glide-fade .vll-add-subgroup {
+  transition: opacity 260ms ease;
+}
+.vll-root .vll-rows.vll-glide-settle .vll-add-subgroup {
+  opacity: 0;
+}
+.vll-root .vll-rows.vll-glide-settle > .vll-subgroup {
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
+}
+.vll-stc-num {
+  display: inline-block; /* a count slides (transform) */
 }
 .vll-paste-section:hover {
   border-color: color-mix(in srgb, var(--vll-accent) 70%, transparent);
   background: color-mix(in srgb, var(--vll-accent) 9%, var(--vll-bg-card));
 }
-.vll-paste-section.is-active,
 .vll-paste-section:focus-visible {
   border-style: solid;
   border-color: var(--vll-accent);
@@ -1258,49 +1462,12 @@ body.theme-dark .vll-root {
   box-shadow: 0 0 14px color-mix(in srgb, var(--vll-accent) 45%, transparent),
               inset 0 0 10px color-mix(in srgb, var(--vll-accent) 12%, transparent);
 }
-.vll-paste-section.is-dragover {
-  border-style: solid;
-  border-color: var(--vll-accent);
-  background: color-mix(in srgb, var(--vll-accent) 18%, var(--vll-bg-card));
-  box-shadow: 0 0 18px color-mix(in srgb, var(--vll-accent) 60%, transparent);
-  transform: scale(1.005);
-}
-.vll-paste-section.is-processing {
-  cursor: wait;
-  opacity: 0.85;
-}
-.vll-paste-section.is-success {
-  border-style: solid;
-  border-color: var(--vll-success);
-  background: color-mix(in srgb, var(--vll-success) 12%, var(--vll-bg-card));
-  box-shadow: 0 0 14px color-mix(in srgb, var(--vll-success) 45%, transparent);
-}
-.vll-paste-section.is-success .vll-paste-icon,
-.vll-paste-section.is-success .vll-paste-title {
-  color: var(--vll-success-text);
-}
-.vll-paste-section.is-error {
-  border-style: solid;
-  border-color: var(--vll-danger);
-  background: color-mix(in srgb, var(--vll-danger) 12%, var(--vll-bg-card));
-  box-shadow: 0 0 14px color-mix(in srgb, var(--vll-danger) 45%, transparent);
-}
-.vll-paste-section.is-error .vll-paste-icon,
-.vll-paste-section.is-error .vll-paste-title {
-  color: var(--vll-danger);
-}
-
 .vll-paste-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
   color: var(--vll-accent-text);
-  transition: color 0.15s ease, transform 0.15s ease;
-}
-.vll-paste-section.is-active .vll-paste-icon {
-  color: var(--vll-accent-text);
-  transform: scale(1.1);
 }
 .vll-paste-icon svg {
   width: 14px;
@@ -1312,20 +1479,8 @@ body.theme-dark .vll-root {
   color: var(--vll-text);
   line-height: 1.4;
 }
-.vll-paste-section.is-active .vll-paste-title {
-  color: var(--vll-accent-text);
-}
-.vll-paste-hint {
-  display: none;
-  font-size: var(--font-ui-smaller);
-  color: var(--vll-text-muted);
-  line-height: 1.4;
-}
-.vll-paste-section.is-active:not(.is-processing):not(.is-success):not(.is-error) .vll-paste-hint {
-  display: inline;
-}
 
-/* One shared height for every header pill (count, tag chips, "+ Tag", Paste link) so they
+/* One shared height for every header pill (count, tag chips, "+ Tag", Add Link) so they
    line up in a row. Scales with the UI font size; border-box so dashed borders don't add height. */
 .vll-root {
   --vll-pill-h: calc(var(--font-ui-small) * 2);
@@ -1406,6 +1561,7 @@ body.theme-dark .vll-root.vll-skin-scifi {
   --vll-text-muted: #7fb1bf;
   --vll-text-faint: #4f7d89;
   --vll-accent: #22e3ff;
+  --vll-badge-on-mix: 55%; /* 75% reads 2.8:1 on this light accent; 55% → 4.85:1 */
   --vll-accent-text: #22e3ff;
   --vll-accent-soft: rgba(34, 227, 255, 0.07);
   --vll-on-accent: #032029;
@@ -1509,6 +1665,7 @@ body.theme-dark .vll-root.vll-skin-minimal {
   --vll-text-muted: #9a9eb2;
   --vll-text-faint: #6b6f82;
   --vll-accent: #a3a1ff;
+  --vll-badge-on-mix: 65%; /* 75% reads 3.96:1; 65% → 5.0:1 */
   --vll-accent-text: #a3a1ff;
   --vll-accent-soft: rgba(163, 161, 255, 0.08);
   --vll-on-accent: #12121a;
@@ -1576,6 +1733,7 @@ body.theme-dark .vll-root.vll-skin-aurora {
   --vll-text-muted: #9aa6c6;
   --vll-text-faint: #5d6a90;
   --vll-accent: #b39dff;
+  --vll-badge-on-mix: 65%; /* 75% reads 3.92:1; 65% → 5.0:1 */
   --vll-accent-text: #b39dff;
   --vll-accent-soft: rgba(179, 157, 255, 0.08);
   --vll-on-accent: #120b2e;
@@ -1674,6 +1832,7 @@ body.theme-dark .vll-root.vll-skin-cozy {
   --vll-text-muted: #bcaa90; /* mockup #b3a187: 4.4:1 on a picked, hovered row in a Mini-Group */
   --vll-text-faint: #7a6a55;
   --vll-accent: #d7aa5d;
+  --vll-badge-on-mix: 65%; /* 75% reads 3.7:1; 65% → 4.74:1 */
   --vll-accent-text: #d7aa5d;
   --vll-accent-soft: transparent;
   --vll-on-accent: #1d1712;
@@ -1753,6 +1912,7 @@ body.theme-dark .vll-root.vll-skin-contrast {
   --vll-text-muted: #e0e0e0;
   --vll-text-faint: #b3b3b3;
   --vll-accent: #ffffff;
+  --vll-badge-on-mix: 45%; /* white accent: 75% reads 1.8:1; 45% → 4.76:1 */
   --vll-accent-text: #ffffff;
   --vll-accent-soft: #000000;
   --vll-on-accent: #000000;
@@ -1903,19 +2063,7 @@ body.theme-dark .vll-root.vll-skin-contrast {
   --vll-warning: var(--text-warning);
 }
 
-/* --- tag suggestion chips (in the add/edit modal) --- */
-.vll-tag-suggest {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin: -4px 0 14px;
-  padding-left: 2px;
-}
-.vll-tag-suggest-label {
-  color: var(--vll-text-muted);
-  font-size: 0.78em;
-}
+/* --- tag chips in the tag dialogs (Edit Tags sizes them up under .vll-tags-dialog) --- */
 .vll-tag-chip {
   --vll-tag-hue: 220;
   font-size: var(--font-ui-smaller);
@@ -1923,353 +2071,1412 @@ body.theme-dark .vll-root.vll-skin-contrast {
   border-radius: 999px; /* same pill shape as the tags on the headers */
   cursor: pointer;
   box-shadow: none;
-  /* unselected = outline in the tag's colour; selected = the tag as a box shows it */
+  /* unselected = outline in the tag's colour; selected = the tag as a box shows it. The colours
+     come from applyTagColour (render.ts) when set, else today's Normal formula from the hue. */
   background: transparent;
-  border: 1px solid hsl(var(--vll-tag-hue) 55% 30% / 0.5);
-  color: hsl(var(--vll-tag-hue) 55% 30%);
+  border: 1px solid color-mix(in srgb, var(--vll-tag-ink-light, hsl(var(--vll-tag-hue) 55% 30%)) 50%, transparent);
+  color: var(--vll-tag-ink-light, hsl(var(--vll-tag-hue) 55% 30%));
 }
 .theme-dark .vll-tag-chip {
-  border-color: hsl(var(--vll-tag-hue) 70% 82% / 0.5);
-  color: hsl(var(--vll-tag-hue) 70% 82%);
+  border-color: color-mix(in srgb, var(--vll-tag-ink-dark, hsl(var(--vll-tag-hue) 70% 82%)) 50%, transparent);
+  color: var(--vll-tag-ink-dark, hsl(var(--vll-tag-hue) 70% 82%));
 }
 .vll-tag-chip.is-selected {
-  background: hsl(var(--vll-tag-hue) 60% 90%);
+  background: var(--vll-tag-fill-light, hsl(var(--vll-tag-hue) 60% 90%));
   border-color: transparent;
 }
 .theme-dark .vll-tag-chip.is-selected {
-  background: hsl(var(--vll-tag-hue) 28% 25%);
+  background: var(--vll-tag-fill-dark, hsl(var(--vll-tag-hue) 28% 25%));
 }
 
-/* --- bulk add modal --- */
-.vll-bulk-help {
-  color: var(--vll-text-muted);
-  font-size: var(--font-ui-smaller);
-  margin: -4px 0 10px;
+/* --- Add links (one or many), Add / Edit link and Insert, in the shared dialog look (Willy
+   2026-12-11): a label above each field; the fields are drawn like Edit Tags' tag field, rounded
+   with an accent ring on focus. Obsidian's input / select rules outrank a single class, so these
+   carry the dialog's class too. --- */
+.vll-bulk-dialog,
+.vll-link-dialog {
+  width: 640px;
 }
-.vll-bulk-row {
+.vll-insert-dialog {
+  width: 560px;
+}
+/* Insert has no sub-line (Willy 2026-12-11): its one-line title sits on the tile's middle, 10px
+   lower than a title with a sub-line, so the × comes down with it (.vll-dialog too: outranks the
+   shared × rule further down). */
+.modal.vll-dialog.vll-insert-dialog .modal-header-button {
+  top: 32px;
+}
+.vll-dialog-field {
   display: block;
 }
-.vll-bulk-row .setting-item-control {
-  width: 100%;
-  padding-top: 8px;
+.vll-dialog-field ~ .vll-dialog-field {
+  margin-top: 18px;
 }
-.vll-bulk-input {
+.vll-dialog-label {
+  margin: 0 0 8px 2px;
+  font-size: var(--vll-dialog-small);
+  font-weight: 600;
+}
+.vll-dialog :is(input, textarea, select).vll-dialog-input {
+  display: block;
   width: 100%;
-  min-height: 160px;
+  height: 42px;
+  border-radius: 10px;
+  font-size: var(--font-ui-medium);
+}
+.vll-dialog :is(input, textarea).vll-dialog-input {
+  padding: 0 14px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-modifier-form-field);
+}
+/* The Mini-Group pick drawn like the fields beside it; only the colour is set, so Obsidian's arrow
+   (a background image) stays. */
+.vll-dialog select.vll-dialog-input {
+  padding-inline-start: 14px;
+  border: 1px solid var(--background-modifier-border);
+  background-color: var(--background-modifier-form-field);
+}
+.vll-dialog select.vll-dialog-input:hover {
+  border-color: var(--interactive-accent);
+}
+.vll-dialog textarea.vll-dialog-input {
+  height: auto;
+  min-height: 92px;
+  padding: 10px 14px;
+  line-height: 1.5;
   resize: vertical;
-  font-family: var(--font-monospace);
-  font-size: var(--font-ui-smaller);
+}
+.vll-dialog :is(input, textarea, select).vll-dialog-input:is(:focus, :focus-visible) {
+  border-color: var(--interactive-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--interactive-accent) 25%, transparent);
+}
+.vll-bulk-dialog textarea.vll-bulk-input {
+  min-height: 200px;
 }
 
-/* ==========================================================================
-   Tag manager — gear button at the end of the "Popular:" chip row.
-   ========================================================================== */
-.vll-tag-manage {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  min-height: 24px;
-  padding: 4px 8px;
-  border-radius: var(--radius-s);
-  border: none;
-  background: transparent;
-  color: var(--vll-text-muted);
-  cursor: pointer;
-}
-.vll-tag-manage:hover {
-  color: var(--vll-text);
-  background: var(--vll-bg-hover);
-}
-
-/* "Show all (N)" toggle for the Popular chip row */
-.vll-tag-suggest:not(.is-expanded) .vll-chip-overflow {
-  display: none;
-}
-.vll-tag-more {
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  color: var(--vll-accent-text);
-  cursor: pointer;
-  font-size: var(--font-ui-smaller);
-  padding: 2px 6px;
-}
-.vll-tag-more:hover {
-  text-decoration: underline;
-}
-
-/* Inline field feedback in the add/edit link form */
-.vll-field-error,
-.vll-field-warn {
-  font-size: var(--font-ui-smaller);
-  margin: 2px 0 6px 2px;
-}
+/* Inline field feedback under a dialog's field. */
 .vll-field-error {
+  margin: 8px 0 0 2px;
+  font-size: var(--vll-dialog-small); /* the dialogs' 14px floor */
   color: var(--vll-danger);
 }
 .vll-field-warn {
   color: var(--vll-warning);
 }
+/* "Already saved in …": the button that saves the link here too, on its own line under the
+   message (a long note › box › Mini-Group fills the line). */
+.vll-modal .vll-save-anyway {
+  display: block;
+  margin-top: 8px;
+  font-size: var(--vll-dialog-small);
+}
 
-/* ==========================================================================
-   Manage tags modal — swatches-first colour drawer + explicit rename.
-   ========================================================================== */
-.vll-hidden {
-  display: none !important;
+/* The paste popup (spec 2026-12-06; the checklist Willy picked 2026-12-09): every pasted link as a
+   row under the box's own header. Ticked links go into the box. Obsidian's own tokens, like the
+   other dialogs. */
+/* Sizes (Willy 2026-12-09: the first build was too small to read): a wide dialog, roomy rows, and
+   no text under 14px; every size follows Obsidian's font setting through --font-ui-medium. The
+   width leaves a long "Already in another box: note › box › Mini-Group" on one line; a longer one
+   wraps, never cut. */
+.vll-dup {
+  --vll-dup-text: calc(var(--font-ui-medium) * 1.07); /* link names, 16px at the default size */
+  --vll-dup-small: var(--vll-dialog-small); /* everything else, 14px */
+  width: 920px;
 }
-.vll-manage-tags-modal {
-  width: min(560px, 92vw);
+/* The dialog look the paste popup set (2026-12-09), shared with Edit Tags and Manage tags (spec
+   2026-12-10): roomy padding, a 44px icon tile beside the title and a sub-line, 15px buttons. */
+.vll-dialog {
+  --vll-dialog-small: calc(var(--font-ui-medium) * 0.94); /* 14px at the default size: the floor */
+  max-width: 94vw;
+  padding: 28px 32px 24px;
 }
-.vll-mt-helper {
-  color: var(--vll-text-muted);
-  font-size: var(--font-ui-smaller);
-  margin: 4px 0 8px;
+/* The × (Obsidian 1.15: .modal-header-button), bigger and in from the corner: level with the
+   title line, its right edge on the content's (Willy 2026-12-11: at 24px, 7px from the edges it
+   was hard to hit). .modal. beats Obsidian's body.styled-scrollbars rule for its right edge. */
+.modal.vll-dialog .modal-header-button {
+  top: 22px;
+  inset-inline-end: 32px;
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  border-radius: 10px;
 }
-.vll-mt-filter {
+.modal.vll-dialog .modal-header-button .svg-icon {
+  width: 20px;
+  height: 20px;
+}
+.modal.vll-dialog .modal-header-button:hover {
+  background: color-mix(in srgb, var(--interactive-accent) 20%, transparent);
+  color: var(--text-normal);
+}
+.vll-dialog .modal-title {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 4px;
+  gap: 14px;
+  text-align: left;
+  margin: 0 0 18px;
+  padding: 0 46px 0 0; /* a long title stops short of the × (36px wide, on the content's right edge) */
+  font-size: var(--font-ui-large);
+  line-height: 1.25;
 }
-.vll-mt-filter-icon {
-  display: flex;
-  color: var(--vll-text-muted);
+.vll-dialog-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  flex: none;
+  background: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
+  color: var(--interactive-accent);
 }
-.vll-mt-filter-input {
-  flex: 1;
+.vll-dialog-icon .svg-icon {
+  width: 22px;
+  height: 22px;
 }
-.vll-mt-list {
+.vll-dialog-sub {
   margin-top: 4px;
+  font-size: var(--vll-dialog-small);
+  font-weight: var(--font-normal);
+  color: var(--text-muted);
 }
-.vll-tag-row {
-  padding: 8px 6px;
-  border-radius: var(--radius-s);
+.vll-dialog .modal-button-container button {
+  height: auto;
+  padding: 9px 22px;
+  font-size: var(--font-ui-medium);
 }
-.vll-tag-row:hover {
-  background: var(--vll-bg-hover);
+/* Every button in a dialog shows a hover (spec 2026-12-10 Constraints; Willy 2026-12-11: Cancel in
+   Add Link / Edit link did not). Obsidian's own moves one grey shade (#333 → #3f3f3f, #fff →
+   #fafafa) and its red button hovers to the same red. */
+.vll-dialog :where(.modal-button-container button, .vll-mt-acts button, button.vll-save-anyway):not(.mod-cta, .mod-warning, :disabled):hover {
+  background: color-mix(in srgb, var(--interactive-accent) 24%, var(--interactive-normal));
+  color: var(--text-normal);
 }
-.vll-tag-row-main {
+.vll-dialog button.mod-warning:not(:disabled):hover {
+  background: color-mix(in srgb, var(--background-modifier-error) 78%, var(--text-normal));
+}
+/* Obsidian's mod-cta hover ignores :disabled: a greyed Add 0 links must not light up. */
+.vll-dialog button.mod-cta:disabled:hover {
+  background: var(--interactive-accent);
+}
+/* A button with an icon before its text (Save tags). Not on the paste popup's button: an inline
+   flex there would drop the spaces around its rolling number. */
+.vll-dialog-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.vll-dialog-btn .svg-icon {
+  width: 15px;
+  height: 15px;
+}
+/* A footer with a note on the left and the buttons on the right. */
+.vll-dialog-foot {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--background-modifier-border);
 }
-/* Fixed-width columns so every row's usage / rename field line up vertically. */
-.vll-mt-chip {
-  flex: 0 0 132px;
-  max-width: 132px;
+.vll-dialog-note {
+  flex: 1;
+  font-size: var(--vll-dialog-small);
+  color: var(--text-faint);
+}
+.vll-dialog-foot .modal-button-container {
+  margin: 0;
+}
+
+/* Edit Tags (spec 2026-12-10, Willy's pick B): one field holds the picked tags as pills and the
+   typing; the suggestions below follow what is typed. Obsidian's own button and input rules
+   outrank a single class, so the rules here carry the dialog's class too. */
+.vll-tags-dialog {
+  width: 640px;
+}
+.vll-tags-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  font-size: var(--vll-dialog-small);
+  font-weight: 600;
+}
+.vll-tags-suggest-head {
+  margin-top: 18px;
+}
+.vll-tags-count {
+  padding: 1px 9px;
+  border-radius: 999px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+}
+.vll-tags-count.is-full {
+  background: rgba(var(--color-orange-rgb), 0.16);
+  color: var(--color-orange);
+}
+.vll-dialog button.vll-tags-link {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 26px;
+  margin-left: auto;
+  height: auto;
+  padding: 2px 4px;
   border: none;
+  background: none;
   box-shadow: none;
-  justify-content: flex-start;
+  font-size: var(--vll-dialog-small);
+  font-weight: 500;
+  color: var(--text-muted);
+  cursor: pointer;
 }
-.vll-mt-chip-label {
+.vll-dialog button.vll-tags-link:hover {
+  color: var(--text-normal);
+}
+.vll-dialog button.vll-tags-link:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.vll-tags-link .svg-icon {
+  width: 14px;
+  height: 14px;
+}
+.vll-tags-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-modifier-form-field);
+  cursor: text;
+}
+.vll-tags-field:focus-within {
+  border-color: var(--interactive-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--interactive-accent) 25%, transparent);
+}
+.vll-tags-dialog input.vll-tags-input,
+.vll-tags-dialog input.vll-tags-input:focus,
+.vll-tags-dialog input.vll-tags-input:focus-visible {
   flex: 1;
+  min-width: 140px;
+  height: auto;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: none;
+  box-shadow: none;
+  font-size: var(--font-ui-medium);
+  color: var(--text-normal);
+}
+.vll-tags-input::placeholder {
+  color: var(--text-faint);
+}
+.vll-tags-hint {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 6px;
+  font-size: var(--vll-dialog-small);
+  color: var(--text-faint);
+}
+.vll-tags-hint.is-warn {
+  color: var(--color-orange);
+}
+.vll-tags-hint .svg-icon {
+  width: 15px;
+  height: 15px;
+}
+.vll-tags-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.vll-tags-none {
+  font-size: var(--vll-dialog-small);
+  color: var(--text-faint);
+}
+/* The tag chips one size up for the dialog, in the tag's own colours (applyTagColour sets them):
+   picked = the tag as a box shows it, the rest an outline in its ink. A long name is cut with … */
+.vll-tags-dialog .vll-tag-chip,
+.vll-tags-dialog button.vll-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
+  height: auto;
+  margin: 0;
+  padding: 4px 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  box-shadow: none;
+  font-size: var(--vll-dialog-small);
+  font-weight: var(--font-normal);
+  line-height: 1.4;
+  color: var(--vll-tag-ink-light);
+  background: var(--vll-tag-fill-light);
+}
+.theme-dark .vll-tags-dialog .vll-tag-chip {
+  color: var(--vll-tag-ink-dark);
+  background: var(--vll-tag-fill-dark);
+}
+.vll-tags-dialog .vll-tag-chip:not(.is-selected) {
+  background: transparent;
+  border-color: color-mix(in srgb, currentColor 50%, transparent);
+}
+.vll-tags-dialog .vll-tag-chip.vll-tags-add {
+  border-style: dashed;
+  border-color: var(--text-faint);
+  color: var(--text-muted);
+}
+.vll-tags-dialog .vll-tag-chip.is-dim {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+/* Hover in the tag's own colour (spec 2026-12-10 Constraints): an outlined chip fills faintly, a
+   picked one (a click takes it off) shows its ink as a ring. A dim chip (the box is full) doesn't react. */
+.vll-tags-dialog button.vll-tag-chip:not(.is-selected, .is-dim):hover {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+.vll-tags-dialog button.vll-tag-chip.is-selected:hover {
+  border-color: color-mix(in srgb, currentColor 70%, transparent);
+}
+.vll-tags-dialog .vll-tag-chip .svg-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.vll-tags-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  text-align: left;
 }
-.vll-mt-caret {
-  display: flex;
+.vll-tags-dialog button.vll-tags-x {
+  display: grid;
+  place-items: center;
   flex: none;
-  transition: transform 180ms ease;
+  width: 18px;
+  height: 18px;
+  margin-right: -4px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  opacity: 0.75;
+  cursor: pointer;
 }
-.vll-mt-caret.is-open {
-  transform: rotate(180deg);
+.vll-tags-dialog button.vll-tags-x:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 18%, transparent);
 }
-.vll-mt-usage {
-  color: var(--vll-text-muted);
-  font-size: var(--font-ui-smaller);
-  flex: 0 0 52px;
+.vll-tags-x .svg-icon {
+  width: 13px;
+  height: 13px;
 }
-.vll-mt-rename {
-  flex: 1 1 auto;
-  min-width: 90px;
+.vll-dup-lead {
+  margin: 0 0 14px;
+  font-size: var(--font-ui-medium);
+  color: var(--text-muted);
 }
-.vll-mt-rename-btn {
-  flex: none;
+.vll-dup-list {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 12px;
+  overflow: auto;
+  max-height: min(480px, 58vh);
 }
-.vll-mt-error {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--vll-danger);
-  font-size: var(--font-ui-smaller);
-  margin: 4px 0 0 4px;
-}
-.vll-mt-error-icon {
-  display: flex;
-}
-
-/* colour drawer */
-.vll-mt-drawer {
-  display: none;
-  margin-top: 8px;
-  padding: 12px;
-  background: var(--vll-bg-box);
-  border-radius: var(--radius-m);
-}
-.vll-mt-drawer.is-open {
-  display: block;
-  animation: vll-fade-in 180ms ease;
-}
-@keyframes vll-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-.vll-mt-drawer-label {
-  color: var(--vll-text-muted);
-  font-size: var(--font-ui-smaller);
-  margin-bottom: 6px;
-}
-/* Swatches + "Custom color" toggle on one line. */
-.vll-mt-swatch-line {
+/* The box's header on top of the list; stays in view while a big paste scrolls. */
+.vll-dup-boxhead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 4px;
+  padding: 14px 20px;
+  font-size: var(--vll-dup-text);
+  font-weight: var(--font-semibold);
+  background: var(--background-secondary);
+  border-bottom: 1px solid var(--background-modifier-border);
 }
-.vll-mt-swatch-row {
+.vll-dup-boxicon {
   display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  flex: 1;
+  color: var(--interactive-accent);
 }
-.vll-mt-swatch {
+.vll-dup-boxicon .svg-icon {
+  width: 18px;
+  height: 18px;
+}
+.vll-dup-boxname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vll-dup-count {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: var(--vll-dup-small);
+  font-weight: var(--font-normal);
+  color: var(--text-muted);
+}
+.vll-dup-count b {
+  color: var(--color-green);
+}
+.vll-dup-num {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+.vll-dup-row {
+  display: grid;
+  grid-template-columns: 22px 24px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 14px 20px;
+  cursor: pointer;
+  transition: background-color 180ms ease;
+}
+.vll-dup-row + .vll-dup-row {
+  border-top: 1px solid var(--background-modifier-border);
+}
+.vll-dup-row:hover {
+  background: var(--background-modifier-hover);
+}
+.vll-dup-row:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+}
+.vll-dup-row.is-on {
+  background: rgba(var(--color-green-rgb), 0.08);
+}
+.vll-dup-row.is-on:hover {
+  background: rgba(var(--color-green-rgb), 0.16); /* a click unticks it: it hovers too */
+}
+.vll-dup-row.is-here {
+  cursor: default;
+  background: none;
+}
+.vll-dup-row.is-here .vll-dup-name,
+.vll-dup-row.is-here .vll-favicon {
+  opacity: 0.6;
+}
+.vll-dup-row .vll-favicon {
+  width: 24px;
+  height: 24px;
+}
+.vll-dup-mid {
+  min-width: 0;
+}
+.vll-dup-name {
+  font-size: var(--vll-dup-text);
+  font-weight: var(--font-semibold);
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vll-dup-fate {
+  font-size: var(--vll-dup-small);
+  text-align: right;
+  white-space: nowrap;
+  color: var(--color-green);
+}
+.vll-dup-row.is-here .vll-dup-fate {
+  color: var(--text-muted);
+}
+/* The checkbox: its tick draws in when ticked. */
+.vll-dup-ck {
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1.5px solid var(--text-faint);
+  display: grid;
+  place-items: center;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+.vll-dup-ck svg {
+  width: 16px;
+  height: 16px;
+}
+.vll-dup-ck path {
+  fill: none;
+  stroke: var(--text-on-accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  transition: stroke-dashoffset 220ms ease 40ms;
+}
+.vll-dup-row.is-on .vll-dup-ck {
+  background: var(--color-green);
+  border-color: var(--color-green);
+}
+.vll-dup-row.is-on .vll-dup-ck path {
+  stroke-dashoffset: 0;
+}
+.vll-dup-row.is-else:not(.is-on) .vll-dup-ck {
+  border-color: rgba(var(--color-orange-rgb), 0.8);
+}
+.vll-dup-row.is-here .vll-dup-ck {
+  border-style: dashed;
+  opacity: 0.6;
+}
+/* "Already in another box: 05 Showcase › Web development" under the link's name. */
+.vll-dup-else {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-top: 6px;
+  font-size: var(--vll-dup-small);
+  line-height: 1.4;
+}
+.vll-dup-else-icon,
+.vll-dup-wicon {
+  display: flex;
+}
+.vll-dup-else-icon {
+  color: var(--color-orange);
+}
+.vll-dup-else .svg-icon {
+  width: 14px;
+  height: 14px;
+}
+.vll-dup-else-t {
+  color: var(--color-orange);
+  font-weight: var(--font-semibold);
+}
+.vll-dup-where {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  color: var(--text-muted);
+}
+.vll-dup-wicon,
+.vll-dup-sep {
+  color: var(--text-faint);
+}
+.vll-dup .modal-button-container {
+  margin-top: 22px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vll-dup-row,
+  .vll-dup-ck,
+  .vll-dup-ck path {
+    transition: none;
+  }
+}
+
+/* ==========================================================================
+   Manage tags (spec 2026-12-10, Willy's pick 2): every tag on the left, the chosen tag on the
+   right — a real-size preview, name, today's dots plus a rainbow bar, a tone, where it is used.
+   ========================================================================== */
+/* Everything that carries it sits in a block or in one of the plugin's dialogs; the parent class
+   outranks the element's own `display` (and Obsidian's `button`) without !important. */
+.vll-root .vll-hidden,
+.vll-modal .vll-hidden {
+  display: none;
+}
+.vll-mt-dialog {
+  width: 820px;
+}
+.vll-mt-two {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  height: min(560px, 64vh);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+/* Left: the filter, then every tag at one width with its count. */
+.vll-mt-left {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  padding: 12px;
+  border-right: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+}
+.vll-mt-filter-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+}
+.vll-mt-filter-wrap:focus-within {
+  border-color: var(--interactive-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--interactive-accent) 25%, transparent);
+}
+.vll-mt-filter-wrap .svg-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--text-faint);
+}
+.vll-mt-dialog input.vll-mt-filter,
+.vll-mt-dialog input.vll-mt-filter:focus,
+.vll-mt-dialog input.vll-mt-filter:focus-visible {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: none;
+  box-shadow: none;
+  font-size: var(--font-ui-medium);
+}
+.vll-mt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.vll-mt-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.vll-mt-row:hover {
+  background: var(--background-modifier-hover);
+}
+.vll-mt-row.is-on {
+  background: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
+}
+.vll-mt-row:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+}
+/* The pill fills its column, so every tag is one width; a long name is cut with … */
+.vll-mt-row .vll-tag-chip {
+  display: flex;
+  min-width: 0;
+  padding: 4px 12px;
+  font-size: var(--vll-dialog-small);
+  line-height: 1.4;
+}
+.vll-mt-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vll-mt-count {
+  text-align: right;
+  font-size: var(--vll-dialog-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+.vll-mt-none {
+  padding: 8px;
+  font-size: var(--vll-dialog-small);
+  color: var(--text-faint);
+}
+/* Right: the preview, the fields, Undo / Save at the bottom. */
+.vll-mt-right {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 20px 22px 0;
+  overflow-y: auto;
+}
+.vll-mt-prev {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-height: 132px;
+  padding: 34px 24px;
+  border-radius: 12px;
+  border: 1px dashed var(--background-modifier-border);
+  background: var(--background-primary);
+  /* The tag is scaled up inside: without this its scaled box made the right side scroll sideways
+     (45px in Obsidian, final review m6). */
+  overflow: hidden;
+}
+.vll-mt-prev-label {
+  position: absolute;
+  top: 10px;
+  left: 14px;
+  font-size: var(--vll-dialog-small);
+  color: var(--text-faint);
+}
+/* The tag as a box header draws it, scaled up whole from its centre (padding and height keep the
+   header's proportions). `.vll-root` gives it the plugin's tokens; the wrapper takes the full
+   width so the tag sits in the middle. */
+.vll-mt-dialog .vll-mt-prev-real {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  transform: scale(1.45);
+  background: none;
+}
+.vll-mt-prev .vll-group-tags {
+  cursor: default;
+}
+.vll-mt-frow {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+}
+.vll-mt-frow.is-top {
+  align-items: start;
+}
+.vll-mt-frow.is-top > .vll-mt-k {
+  padding-top: 3px;
+}
+.vll-mt-k {
+  font-size: var(--vll-dialog-small);
+  color: var(--text-muted);
+}
+.vll-mt-v {
+  min-width: 0;
+}
+.vll-mt-dialog input.vll-mt-name-input {
+  width: 100%;
+  height: 38px;
+  font-size: var(--font-ui-medium);
+}
+.vll-mt-merge {
+  margin-top: 6px;
+  font-size: var(--vll-dialog-small);
+  color: var(--color-orange);
+}
+/* Today's 10 dots, spread over the bar's width; each is the tag as a box draws it (its fill,
+   ringed in its text colour). */
+.vll-mt-dots {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.vll-mt-dialog button.vll-mt-dot {
   width: 26px;
   height: 26px;
-  border-radius: 50%;
   padding: 0;
-  cursor: pointer;
+  border-radius: 999px;
   box-shadow: none;
-  /* The tag as a box draws it: its fill, ringed in its text colour, so the dot predicts the chip. */
+  cursor: pointer;
   background: hsl(var(--vll-tag-hue) 60% 90%);
   border: 2px solid hsl(var(--vll-tag-hue) 55% 30%);
 }
-.theme-dark .vll-mt-swatch {
+.theme-dark .vll-mt-dialog button.vll-mt-dot {
   background: hsl(var(--vll-tag-hue) 28% 25%);
   border-color: hsl(var(--vll-tag-hue) 70% 82%);
 }
-.vll-mt-swatch.is-selected {
-  box-shadow: 0 0 0 2px var(--vll-bg-box), 0 0 0 4px var(--vll-accent);
+.vll-mt-dialog button.vll-mt-dot.is-on {
+  outline: 2px solid var(--text-normal);
+  outline-offset: 2px;
 }
-.vll-mt-custom-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-  white-space: nowrap;
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  color: var(--vll-text-muted);
-  cursor: pointer;
-  padding: 4px 6px;
-  font-size: var(--font-ui-smaller);
+/* A faint ring where the chosen dot has its solid one. */
+.vll-mt-dialog button.vll-mt-dot:not(.is-on, :disabled):hover {
+  outline: 2px solid color-mix(in srgb, var(--text-normal) 40%, transparent);
+  outline-offset: 2px;
 }
-.vll-mt-custom-toggle:hover {
-  color: var(--vll-text);
+.vll-mt-dialog button.vll-mt-dot:disabled,
+.vll-mt-bar.is-locked,
+.vll-mt-dialog .vll-mt-tone button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
-.vll-mt-custom-toggle .vll-mt-caret.is-open,
-.vll-mt-custom-toggle.is-open .vll-mt-caret {
-  transform: rotate(90deg);
-}
-.vll-mt-ring-wrap {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding-top: 10px;
-  flex-wrap: wrap;
-}
-.vll-mt-ring {
+/* Any hue: the dot's centre runs from one radius in to one radius short of the far end (it never
+   hangs over an end: Willy 2026-12-10), and the rainbow runs over the same span. */
+.vll-mt-bar {
   position: relative;
-  width: 116px;
-  height: 116px;
-  border-radius: 50%;
+  height: 30px;
+  border-radius: 999px;
   cursor: pointer;
   touch-action: none;
-  flex: none;
-  background: conic-gradient(
-    hsl(0, 65%, 55%),
-    hsl(30, 65%, 55%),
-    hsl(60, 65%, 55%),
-    hsl(90, 65%, 55%),
-    hsl(120, 65%, 55%),
-    hsl(150, 65%, 55%),
-    hsl(180, 65%, 55%),
-    hsl(210, 65%, 55%),
-    hsl(240, 65%, 55%),
-    hsl(270, 65%, 55%),
-    hsl(300, 65%, 55%),
-    hsl(330, 65%, 55%),
-    hsl(360, 65%, 55%)
+  background: linear-gradient(
+    to right,
+    hsl(0 65% 55%) 13px,
+    hsl(60 65% 55%),
+    hsl(120 65% 55%),
+    hsl(180 65% 55%),
+    hsl(240 65% 55%),
+    hsl(300 65% 55%),
+    hsl(360 65% 55%) calc(100% - 13px)
   );
 }
-.vll-mt-ring::after {
-  content: "";
-  position: absolute;
-  inset: 26px;
-  border-radius: 50%;
-  background: var(--vll-bg-box);
+.vll-mt-bar:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 3px;
 }
-.vll-mt-ring:focus-visible {
-  box-shadow: 0 0 0 2px var(--vll-border-strong);
-}
-.vll-mt-ring-arm {
+.vll-mt-thumb {
   position: absolute;
-  inset: 0;
-  transform: rotate(calc(var(--vll-mt-hue, 0) * 1deg));
+  top: 50%;
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border-radius: 999px;
+  /* deliberate hardcode: a white ring and a dark outline stay visible on every hue */
+  border: 3px solid #fff;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.45),
+    0 2px 6px rgba(0, 0, 0, 0.35);
   pointer-events: none;
-  z-index: 1;
 }
-.vll-mt-ring-knob {
-  position: absolute;
-  top: 4px;
-  left: 50%;
-  width: 18px;
-  height: 18px;
-  margin-left: -9px;
-  border-radius: 50%;
-  background: hsl(var(--vll-mt-hue, 0), 65%, 55%);
-  /* deliberate hardcode: white halo + dark outline stays visible on every ring segment */
-  border: 2px solid #fff;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+/* Soft / Normal / Strong, as wide as the bar. */
+.vll-mt-tone {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--background-modifier-hover);
 }
-.vll-mt-ring-side {
+.vll-mt-dialog .vll-mt-tone button {
+  width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 8px 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  font-size: var(--vll-dialog-small);
+  color: var(--text-muted);
+}
+/* An even ring, not Obsidian's drop shadow (it falls downward, so the gap under the picked button
+   looked smaller than the one above it: Willy 2026-12-10). */
+.vll-mt-dialog .vll-mt-tone button.is-on {
+  background: var(--background-primary);
+  box-shadow: 0 0 0 1px var(--background-modifier-border);
+  color: var(--text-normal);
+}
+.vll-mt-dialog .vll-mt-tone button:not(.is-on, :disabled):hover {
+  background: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+  color: var(--text-normal);
+}
+.vll-mt-hexrow {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--vll-dialog-small);
 }
 .vll-mt-readout {
-  color: var(--vll-text-muted);
-  font-size: var(--font-ui-smaller);
+  flex: 1;
   font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
 }
-/* Undo / Save — colour commits only on Save */
-.vll-mt-drawer-actions {
+.vll-mt-hex {
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-family: var(--font-monospace);
+  font-size: var(--vll-dialog-small);
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+/* Used in: note › box › Mini-Group, like the paste popup's place line. */
+.vll-mt-places {
   display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 12px;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 120px;
+  overflow-y: auto;
 }
-.vll-mt-undo {
+.vll-mt-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--vll-dialog-small);
+  color: var(--text-muted);
+}
+.vll-mt-picon,
+.vll-mt-sep {
+  display: inline-flex;
+  color: var(--text-faint);
+}
+.vll-mt-picon .svg-icon {
+  width: 14px;
+  height: 14px;
+}
+/* Pinned to the bottom of the right side, so Undo and Save stay in view when the side scrolls on a
+   short window (an 800px one cut Save off: final review I2). */
+.vll-mt-acts {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: auto;
+  padding: 16px 0 20px;
+  background: var(--modal-background, var(--background-primary));
+}
+.vll-mt-dialog .vll-mt-acts button {
+  height: auto;
+  padding: 8px 18px;
+  font-size: var(--font-ui-medium);
+}
+.vll-mt-dialog .vll-mt-acts button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+/* --- Manage status (spec 2026-12-10 "Manage status"; mockup manage-statuses.html), on Manage tags'
+   classes. Its pills are the real row and header pills (.vll-status, .vll-stc) under a `.vll-root`. --- */
+.vll-ms-dialog .vll-mt-two {
+  height: auto;
+  grid-template-columns: 285px minmax(0, 1fr);
+}
+/* As tall as its content (about 800px). A window too short for that (Obsidian caps a dialog at 85% of
+   it): the two panels shrink and only the right side scrolls, its Delete / Undo / Save pinned; the
+   title and Done stay in view (spec "Height"). */
+.modal.vll-ms-dialog {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.vll-ms-dialog .modal-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.vll-ms-dialog .vll-mt-two {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+.vll-ms-dialog .vll-mt-left {
+  overflow-y: auto;
+}
+/* A delete running: the dialog takes no edit until the notes are rewritten. */
+.vll-ms-dialog .modal-content.vll-ms-busy {
+  opacity: 0.6;
+  pointer-events: none;
+  cursor: progress;
+}
+/* The steps (Willy's pick 2026-12-11): grip, a numbered dot in the status colour, the pill, the star
+   and the link count; the dots joined by a line. */
+.vll-ms-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
   cursor: pointer;
 }
-.vll-mt-undo:disabled,
-.vll-mt-save:disabled {
+.vll-ms-row:hover {
+  background: var(--background-modifier-hover);
+}
+.vll-ms-row.is-on {
+  background: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
+}
+.vll-ms-list .vll-drag-gap {
+  border-radius: 8px;
+}
+.vll-drag-float .vll-ms-row {
+  padding: 0;
+  background: none;
+}
+.vll-ms-row .vll-status {
+  justify-self: start;
+  max-width: 100%;
+  min-width: min(8.8em, 100%);
+  margin: 0;
+}
+.vll-ms-grip {
+  display: grid;
+  place-items: center;
+  color: var(--text-faint);
+  cursor: grab;
+}
+.vll-ms-grip svg {
+  width: 14px;
+  height: 14px;
+}
+.vll-ms-dialog .vll-stc.vll-ms-num {
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.vll-ms-list .vll-ms-row:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 43px;
+  top: calc(50% + 11px);
+  height: calc(100% - 20px);
+  width: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--text-faint) 70%, transparent);
+}
+.vll-ms-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: calc(var(--font-ui-medium) * 0.94);
+  font-variant-numeric: tabular-nums;
+}
+.vll-ms-meta svg {
+  width: 13px;
+  height: 13px;
+}
+.vll-ms-star {
+  display: inline-flex;
+  color: var(--color-yellow);
+}
+.vll-ms-dialog button.vll-ms-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: auto;
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px dashed var(--background-modifier-border);
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: calc(var(--font-ui-medium) * 0.94);
+}
+.vll-ms-dialog button.vll-ms-add:hover:not(:disabled) {
+  color: var(--text-normal);
+  border-color: var(--interactive-accent);
+}
+.vll-ms-dialog button.vll-ms-add:disabled {
   opacity: 0.5;
+  cursor: not-allowed;
+}
+/* Preview: a caption row, then the two pills at their real size, never scaled (Willy 2026-12-11).
+   `place-items: normal`: Manage tags' `center` shrinks the caption row in block layout too. */
+.vll-ms-dialog .vll-mt-prev {
+  display: block;
+  place-items: normal;
+  min-height: 0;
+  padding: 10px 14px 24px;
+}
+.vll-ms-prev-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.vll-ms-dialog .vll-ms-prev-head .vll-mt-prev-label {
+  position: static;
+}
+.vll-ms-used {
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+.vll-ms-prev-in {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  margin-top: 20px;
+}
+.vll-ms-prev-in .vll-status {
+  margin: 0;
   cursor: default;
+}
+/* Fields: 22px apart, each label level with its control, a 13px help line under it (6px). */
+.vll-ms-dialog .vll-ms-frow {
+  row-gap: 6px;
+  margin-top: 22px;
+}
+.vll-ms-frow > .vll-ms-help {
+  grid-column: 2;
+}
+.vll-ms-dialog .vll-ms-frow.is-top > .vll-mt-k {
+  padding-top: 6px;
+}
+.vll-ms-help {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  line-height: 1.45;
+}
+.vll-ms-help:empty {
+  display: none;
+}
+.vll-ms-help svg {
+  width: 13px;
+  height: 13px;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+.vll-ms-help.is-warn {
+  color: var(--color-orange);
+}
+.vll-ms-dialog .vll-mt-dots {
+  margin-bottom: 10px;
+}
+.vll-ms-def {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px; /* the badge and the button are one height: switching statuses never moves a row */
+}
+.vll-ms-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-yellow) 16%, transparent);
+  color: var(--text-normal);
+  font-size: calc(var(--font-ui-medium) * 0.94);
+}
+.vll-ms-badge svg {
+  width: 14px;
+  height: 14px;
+  color: var(--color-yellow);
+}
+.vll-ms-dialog .vll-ms-def button {
+  height: auto;
+  padding: 5px 14px;
+  font-size: calc(var(--font-ui-medium) * 0.94);
+}
+.vll-ms-dialog .vll-ms-def button:not(:disabled):hover {
+  background: color-mix(in srgb, var(--interactive-accent) 24%, var(--interactive-normal));
+  color: var(--text-normal);
+}
+.vll-ms-icon-field {
+  position: relative;
+}
+.vll-ms-icons {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 4px 6px;
+}
+.vll-ms-dialog button.vll-ms-ic {
+  display: grid;
+  place-items: center;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+}
+.vll-ms-dialog button.vll-ms-ic:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+.vll-ms-dialog button.vll-ms-ic.is-on {
+  border-color: var(--interactive-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+  color: var(--text-normal);
+}
+.vll-ms-ic svg {
+  width: 17px;
+  height: 17px;
+}
+/* More icons: as wide as the icon grid (Willy 2026-12-11), in Add status's outline. */
+.vll-ms-dialog button.vll-ms-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 30px;
+  margin-top: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: calc(var(--font-ui-medium) * 0.94);
+}
+.vll-ms-dialog button.vll-ms-more:hover,
+.vll-ms-dialog button.vll-ms-more.is-on {
+  color: var(--text-normal);
+  border-color: var(--interactive-accent);
+}
+.vll-ms-dialog button.vll-ms-more svg {
+  width: 14px;
+  height: 14px;
+}
+/* More icons opens over the icon grid and the colour row (there is room down to the buttons), so it
+   never makes the dialog taller; five rows of icons in view and a peek at the sixth. */
+.vll-ms-more-box {
+  position: absolute;
+  z-index: 5;
+  top: -8px;
+  left: -10px;
+  right: -10px;
+  padding: 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 10px;
+  background: var(--background-primary);
+  box-shadow: var(--shadow-l);
+}
+.vll-ms-more-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.vll-ms-dialog input.vll-ms-search {
+  flex: 1;
+  margin: 0;
+}
+.vll-ms-dialog button.vll-ms-x {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+}
+.vll-ms-dialog button.vll-ms-x:hover {
+  background: color-mix(in srgb, var(--interactive-accent) 24%, var(--interactive-normal));
+  color: var(--text-normal);
+}
+.vll-ms-all {
+  max-height: 172px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.vll-ms-dialog button.vll-ms-link {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  cursor: pointer;
+}
+.vll-ms-dialog button.vll-ms-link:hover {
+  color: var(--text-normal);
+}
+.vll-ms-dialog button.vll-ms-link svg {
+  width: 13px;
+  height: 13px;
+}
+/* Delete status: a red outline that fills red with white text on hover, like Obsidian's own warning
+   button (Willy 2026-12-11); greyed, it doesn't change. Its line above keeps its room when hidden. */
+.vll-ms-del-line {
+  flex-basis: 100%;
+}
+.vll-ms-dialog .vll-mt-acts .vll-ms-del {
+  margin-right: auto;
+  border: 1px solid color-mix(in srgb, var(--text-error) 40%, transparent);
+  background: none;
+  box-shadow: none;
+  color: var(--text-error);
+}
+.vll-ms-dialog .vll-mt-acts .vll-ms-del:not(:disabled):is(:hover, :focus-visible) {
+  border-color: var(--background-modifier-error);
+  background: var(--background-modifier-error);
+  color: var(--text-on-accent);
+  cursor: pointer;
+}
+.vll-ms-dialog .vll-mt-acts .vll-ms-del:not(:disabled):active {
+  background: color-mix(in srgb, var(--background-modifier-error) 85%, black);
+}
+/* Delete "<name>"?: the other statuses as real pills to pick from (a faint ring on hover, a solid one
+   on the pick), the notes with their counts, the red button greyed until a pick. */
+.vll-ms-line {
+  color: var(--text-muted);
+  font-size: calc(var(--font-ui-medium) * 0.94);
+  line-height: 1.5;
+}
+.vll-ms-delete-dialog .vll-ms-line + .modal-button-container,
+.vll-ms-where + .vll-ms-line {
+  margin-top: 12px;
+}
+.vll-ms-move {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.vll-ms-delete-dialog button.vll-ms-opt {
+  all: unset;
+  border-radius: 999px;
+  outline-offset: 2px;
+  cursor: pointer;
+}
+.vll-ms-delete-dialog button.vll-ms-opt .vll-status {
+  margin: 0;
+}
+.vll-ms-delete-dialog button.vll-ms-opt:not(.is-on):hover {
+  outline: 2px solid color-mix(in srgb, var(--text-normal) 40%, transparent);
+}
+.vll-ms-delete-dialog button.vll-ms-opt.is-on {
+  outline: 2px solid var(--text-normal);
+}
+.vll-ms-where {
+  max-height: 150px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: 10px;
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: calc(var(--font-ui-medium) * 0.94);
+  line-height: 1.7;
+}
+.vll-ms-where svg {
+  width: 13px;
+  height: 13px;
+  margin-right: 4px;
+  vertical-align: -2px;
+  color: var(--text-faint);
+}
+.vll-ms-delete-dialog button.mod-warning:disabled {
+  opacity: 0.4;
+  filter: saturate(0.4);
+  cursor: not-allowed;
+}
+
+/* Unsaved changes: a popup on top of Manage tags (Willy 2026-12-10), Cancel / Discard / Save; the
+   confirm popups (delete, remove, merge) are drawn the same. */
+.vll-unsaved-dialog,
+.vll-confirm-dialog {
+  width: 600px;
+}
+.vll-unsaved-dialog .modal-button-container,
+.vll-confirm-dialog .modal-button-container {
+  margin-top: 4px;
+}
+/* A long sub-line (Merge tags) wraps: the tile stays level with the question, beside the ×. */
+.vll-confirm-dialog .modal-title {
+  align-items: flex-start;
+}
+.vll-dialog-icon.is-warn {
+  background: rgba(var(--color-orange-rgb), 0.16);
+  color: var(--color-orange);
+}
+.vll-mt-foot {
+  margin-top: 18px;
+  padding-top: 0;
+  border-top: none;
 }
 .vll-mt-empty {
   display: flex;
@@ -2277,24 +3484,161 @@ body.theme-dark .vll-root.vll-skin-contrast {
   align-items: center;
   gap: 8px;
   padding: 40px 16px;
-  color: var(--vll-text-muted);
+  font-size: var(--font-ui-medium);
+  color: var(--text-muted);
 }
-.vll-mt-empty-icon svg {
+.vll-mt-empty-icon .svg-icon {
   width: 28px;
   height: 28px;
   opacity: 0.7;
 }
 .vll-mt-empty-sub {
-  font-size: var(--font-ui-smaller);
+  font-size: var(--vll-dialog-small);
 }
-@media (prefers-reduced-motion: reduce) {
-  .vll-mt-drawer.is-open {
-    animation: none;
-  }
-  .vll-mt-caret,
-  .vll-mt-custom-toggle .vll-mt-caret {
-    transition: none;
-  }
+/* Edit Link's Status (modal.ts statusRow; spec "Edit Link", mockup .mk-stseg): one button per status,
+   four to a row, on a faint tray. The picked one is the row's own status pill (`.vll-root .vll-status`
+   + paintStatus); the others show their icon in their colour and muted words, tint purple on hover;
+   the picked one doesn't react (spec Constraints). */
+/* Each status at least as wide as its name, wrapping onto more rows, and every row stretched to the tray's
+   edge (Willy 2026-12-14, pick A, then "fill the space, no gap"): four fill one row as before, eight with
+   long names keep every name whole. */
+.vll-link-dialog .vll-stseg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--background-modifier-hover);
+}
+.vll-link-dialog .vll-stseg button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex: 1 1 auto;
+  min-width: 0; /* the picked one is a `.vll-status` (min 8.8em): rows broke differently per pick */
+  max-width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 7px 14px;
+  border-radius: 8px;
+  font-size: var(--vll-dialog-small);
+  font-weight: var(--font-semibold);
+  cursor: pointer;
+}
+.vll-link-dialog .vll-stseg button .vll-status-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vll-link-dialog .vll-stseg button.vll-stseg-off {
+  border: 1px solid transparent;
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-weight: var(--font-medium);
+}
+.vll-link-dialog .vll-stseg button.vll-stseg-off:hover {
+  background: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+  color: var(--text-normal);
+}
+.vll-link-dialog .vll-stseg button.vll-stseg-off .vll-status-icon {
+  color: rgb(var(--vll-st));
+}
+.vll-link-dialog .vll-stseg button.vll-stseg-off.vll-st--grey .vll-status-icon {
+  color: var(--vll-st-words-archived);
+}
+.vll-link-dialog .vll-stseg button.vll-stseg-off.vll-st--hue .vll-status-icon {
+  color: var(--vll-st-ink-light);
+}
+.theme-dark .vll-link-dialog .vll-stseg button.vll-stseg-off.vll-st--hue .vll-status-icon {
+  color: var(--vll-st-ink-dark);
+}
+.vll-link-dialog .vll-stseg button.is-on,
+.vll-link-dialog .vll-stseg button.is-on:hover {
+  filter: none;
+  cursor: default;
+}
+/* Keyboard focus on every status, picked or not (`.vll-stseg-off` drops Obsidian's focus shadow). */
+.vll-link-dialog .vll-stseg button:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+/* The link tag picker (linkTagPicker.ts; spec "The link tag", mockup .mk-pop): a small popover in the
+   dialogs' look under a row's tag icon. Its chips are Edit Tags' (.vll-tags-dialog), hover included. */
+.vll-tags-dialog.vll-tag-picker {
+  position: fixed;
+  z-index: var(--layer-popover);
+  width: 340px;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+  padding: 16px 18px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 12px;
+  background: var(--background-primary);
+  box-shadow: var(--shadow-l);
+  color: var(--text-normal);
+  --vll-dialog-small: calc(var(--font-ui-medium) * 0.94);
+  font-size: var(--vll-dialog-small);
+}
+.vll-tag-picker .vll-tp-title {
+  font-weight: var(--font-semibold);
+  font-size: var(--font-ui-medium);
+  margin: 0 0 4px;
+}
+.vll-tag-picker .vll-tp-sub {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  margin: 0 0 12px;
+}
+.vll-tag-picker .vll-tp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.vll-tag-picker .vll-tp-none {
+  color: var(--text-faint);
+}
+.vll-tag-picker input.vll-tp-input {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  font-size: var(--font-ui-medium); /* Obsidian draws text fields at --font-ui-small (13px): the dialogs' floor is 14px */
+}
+/* The current tag doesn't react (spec Constraints: the one already chosen doesn't): a click on it changes nothing. */
+.vll-tags-dialog.vll-tag-picker button.vll-tag-chip.is-selected:hover {
+  border-color: transparent;
+}
+.vll-tag-picker button.vll-tag-chip.is-selected {
+  cursor: default;
+}
+.vll-tag-picker button.vll-tp-remove {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 0;
+  height: auto;
+  background: none;
+  border: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--vll-dialog-small);
+  cursor: pointer;
+}
+.vll-tag-picker button.vll-tp-remove:hover {
+  color: var(--text-error);
+  background: none;
+}
+.vll-tag-picker .vll-tp-remove .svg-icon,
+.vll-tag-picker .vll-tp-check .svg-icon {
+  width: 14px;
+  height: 14px;
+}
+.vll-tag-picker .vll-tp-check {
+  display: inline-flex;
 }
 /* === End modals === */
 
@@ -2483,7 +3827,7 @@ body.theme-dark .vll-setting-preview {
 }
 .vll-pv--theme .vll-lib,
 .vll-pv--collapse .vll-lib,
-.vll-pv--status .vll-status-dots,
+.vll-pv--status .vll-status-counts,
 .vll-pv--status .vll-status,
 .vll-pv--live .vll-live-btn,
 .vll-pv--tags .vll-tags {

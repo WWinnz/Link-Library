@@ -9,7 +9,7 @@ export type WriteResult = { ok: true } | { ok: false; message: string };
  * both: a block nested in a callout or a list (Obsidian gives no usable position for it, and
  * reloading never helps — it has to move), and a note that changed under us (reloading does).
  */
-const CANT_LOCATE =
+export const CANT_LOCATE =
   "This block can't be saved from where it is. If it is inside a callout or a list, move it out to the top level of the note; otherwise reload the note and try again.";
 
 function isFile(f: unknown): f is TFile {
