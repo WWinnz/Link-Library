@@ -1083,7 +1083,7 @@ function foldTagsToFit(head: HTMLElement, wrap: HTMLElement, disposers: Array<()
     wrap.removeClass("is-folded");
     if (wrap.offsetTop >= title.offsetTop + title.offsetHeight) wrap.addClass("is-folded"); // dropped below the title
   };
-  const RO = (head.win as unknown as typeof globalThis).ResizeObserver;
+  const RO = (head.win as unknown as { ResizeObserver: typeof ResizeObserver }).ResizeObserver;
   const ro = new RO(() => {
     const size = `${probe.offsetWidth} ${title.offsetWidth}x${title.offsetHeight}`;
     if (size === last) return;

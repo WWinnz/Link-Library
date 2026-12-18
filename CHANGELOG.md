@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.1
+
+A small maintenance release: three code patterns the plugin directory's scan
+warns about are replaced. Nothing changes in how the plugin looks or behaves.
+
+- The header's tag folding and the row glide read `ResizeObserver` from the
+  window the block is shown in without naming `globalThis`.
+- The tag field's comma check reads `isComposing` without a type assertion; a
+  comma still adds a tag only when no IME composition is in progress.
+
 ## 1.1.0
 
 Links get a tag and are shown by Learning status, paste works where the pointer

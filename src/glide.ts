@@ -104,7 +104,7 @@ export function playMotion(key: string, rows: HTMLElement): number {
   // Reading view): measured now, every row would read as gone. Play once the rows are laid out — a
   // ResizeObserver reports after layout and before paint, so no row is painted at its new place
   // first. Never on the page within TTL_MS (the note closed) = dropped.
-  const RO = (win as unknown as typeof globalThis).ResizeObserver;
+  const RO = (win as unknown as { ResizeObserver: typeof ResizeObserver }).ResizeObserver;
   const ro = new RO(() => {
     if (!rows.isConnected || !shown(rows)) return;
     ro.disconnect();

@@ -77,7 +77,7 @@ export class GroupTagsModal extends Modal {
     this.input.addEventListener("keydown", (e) => this.onKey(e));
     // A comma adds what was typed (a paste of "a, b" adds two); not while an IME is composing.
     this.input.addEventListener("input", (e) => {
-      if (!(e as InputEvent).isComposing && this.input.value.includes(",")) this.addTyped();
+      if (!("isComposing" in e && e.isComposing) && this.input.value.includes(",")) this.addTyped();
       else this.drawSuggestions();
     });
     this.input.addEventListener("compositionend", () => {
