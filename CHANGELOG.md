@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.2.0
+
+A Link Library can be searched, and boxes fold and unfold smoothly. Notes need
+no change.
+
+**Search a library**
+
+- A magnifier on a Link Library's header opens a search field. Only the matching
+  links stay, with the matches marked and the number of results in the field;
+  folded boxes and Mini-Groups that hold a result open by themselves.
+- It searches link names, addresses, notes and tags, the titles of pages you have
+  previewed, and box and Mini-Group names. With several words, a link has to
+  match them all.
+- Links you found can be edited, copied, deleted or given another status.
+  Dragging, removing a box and deleting a Mini-Group wait until the search is
+  cleared, and Auto collapse pauses.
+- Clearing the search folds everything back as it was. Nothing about a search is
+  saved in your notes.
+
+**Folding**
+
+- Boxes, Mini-Groups and status sections open and fold with a short animation,
+  also with Expand all and Collapse all. With reduced motion they fold at once.
+
+**Listing**
+
+- The author name is now Jakkapob Sirirungsakulwong (it was WWinnz), in the
+  plugin list and in the license.
+
 ## 1.1.1
 
 A small maintenance release: three code patterns the plugin directory's scan

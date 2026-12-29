@@ -6,6 +6,8 @@
 
 /** The plugin's one motion: the same duration and curve as the drag gap (drag.ts). */
 export const FOLD_MS = 170;
+/** A fold the user asked for (a click, Expand / Collapse all): a touch slower, and only what is on screen moves. */
+export const CLICK_FOLD = { ms: 220, visibleOnly: true };
 
 /**
  * Fired on a scroller whenever Auto collapse moves it to keep what is under the pointer in
@@ -17,7 +19,7 @@ export const SCROLL_SHIFT_EVENT = "vll-scroll-shift";
 /** Running folds, so a new one on the same element starts from where the last one is. */
 const running = new WeakMap<HTMLElement, () => void>();
 
-function reducedMotion(el: HTMLElement): boolean {
+export function reducedMotion(el: HTMLElement): boolean {
   const win = el.ownerDocument.defaultView;
   return !!win && win.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -26,30 +28,43 @@ function reducedMotion(el: HTMLElement): boolean {
  * Animate `el`'s height open (to its natural height) or shut (to 0). The caller shows `el`
  * before an open and hides it in `done` after a fold, so `display: none` never cuts the motion.
  * `.vll-folding` (styles.css) carries the transition and clips the content while it runs.
+ * `visibleOnly`: the motion stops at the bottom of the window (a box can be thousands of pixels
+ * tall, and easing all of it would show as a jump); off screen nothing moves. `ms: 0` = at once,
+ * also ending a fold still running on `el`.
  */
-export function animateFold(el: HTMLElement, open: boolean, opts: { ms?: number; done?: () => void } = {}): void {
+export function animateFold(
+  el: HTMLElement,
+  open: boolean,
+  opts: { ms?: number; visibleOnly?: boolean; done?: () => void } = {}
+): void {
   const prev = running.get(el);
-  const from = prev ? el.getBoundingClientRect().height : open ? 0 : el.getBoundingClientRect().height;
-  prev?.();
   const ms = reducedMotion(el) ? 0 : opts.ms ?? FOLD_MS;
   const clear = () => {
     el.removeClass("vll-folding");
     el.style.removeProperty("height");
     el.style.removeProperty("transition-duration");
   };
-  if (ms <= 0) {
+  const win = el.ownerDocument.defaultView ?? window;
+  let from = 0;
+  let to = 0;
+  if (ms > 0) {
+    el.addClass("vll-folding"); // before measuring: it gives Reading view's rows their real height
+    const box = el.getBoundingClientRect();
+    const room = !opts.visibleOnly ? Infinity : box.bottom < 0 ? 0 : Math.max(0, win.innerHeight - box.top);
+    from = Math.min(room, prev || !open ? box.height : 0);
+    to = open ? Math.min(room, el.scrollHeight) : 0;
+  }
+  prev?.();
+  if (Math.abs(to - from) < 1) {
     clear();
     opts.done?.();
     return;
   }
-  const to = open ? el.scrollHeight : 0;
-  el.removeClass("vll-folding");
+  el.style.removeProperty("transition-duration"); // none in the CSS either: the next line applies at once
   el.style.height = `${from}px`;
   void el.offsetHeight; // start from `from`, not from wherever layout last had it
-  el.addClass("vll-folding");
   el.style.transitionDuration = `${ms}ms`;
   el.style.height = `${to}px`;
-  const win = el.ownerDocument.defaultView ?? window;
   const timer = win.setTimeout(() => {
     running.delete(el);
     clear();
@@ -59,6 +74,18 @@ export function animateFold(el: HTMLElement, open: boolean, opts: { ms?: number;
     win.clearTimeout(timer);
     running.delete(el);
   });
+}
+
+/**
+ * Open or fold a Mini-Group or a status section. The class says where it is heading (the chevron
+ * turns at once); while it folds, `.vll-folding` keeps the body shown.
+ */
+export function foldSection(sec: HTMLElement, open: boolean, opts: { ms?: number; visibleOnly?: boolean } = {}): void {
+  if (sec.hasClass("vll-subgroup--open") === open) return;
+  const body = sec.querySelector<HTMLElement>(":scope > .vll-subgroup-body");
+  if (open) sec.addClass("vll-subgroup--open"); // shown before it is measured
+  if (body) animateFold(body, open, opts);
+  if (!open) sec.removeClass("vll-subgroup--open"); // measured before it is hidden
 }
 
 /** What is open in one block: at most one box, and at most one Mini-Group inside it. */
@@ -129,8 +156,10 @@ export function wireAutoCollapse(opts: {
   key: () => string;
   on: boolean;
   onModeChange?: (on: boolean) => void;
-}): { setAuto: (on: boolean) => void; dispose: () => void } {
+}): { setAuto: (on: boolean) => void; setPaused: (paused: boolean) => void; dispose: () => void } {
   let detach: (() => void) | null = null;
+  let on = opts.on;
+  let paused = false; // the library is being searched (search.ts): the pointer opens and folds nothing
   const attach = () => {
     detach = attachAutoCollapse({
       root: opts.root,
@@ -144,13 +173,25 @@ export function wireAutoCollapse(opts: {
       onChange: (c) => opts.store.set(opts.key(), c)
     });
   };
-  if (opts.on) attach();
+  if (on) attach();
   return {
+    // The setting is not touched. Resuming starts with nothing open; the caller folds the boxes.
+    setPaused: (p) => {
+      paused = p;
+      detach?.();
+      detach = null;
+      if (paused || !on) return;
+      opts.store.delete(opts.key());
+      attach();
+    },
     // The caller flips the setting first: render.ts reads it on refresh.
-    setAuto: (on) => {
+    setAuto: (next) => {
+      on = next;
       detach?.();
       detach = null;
       opts.store.delete(opts.key());
+      // Switched while searching: the results stay as they are; the end of the search folds by the new mode.
+      if (paused) return;
       for (const b of opts.boxes()) {
         b.handle.setCollapsed(on ? true : b.saved(), { persist: false }); // on: all fold; off: back as saved
         b.handle.refresh(); // header controls and Mini-Groups follow the mode
@@ -187,6 +228,13 @@ function scrollerOf(el: HTMLElement): HTMLElement | null {
 
 const isTextField = (el: Element | null) =>
   !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || (el as HTMLElement).isContentEditable);
+
+/**
+ * The library's search field (search.ts) edits nothing in a box, so unlike a rename it holds nothing
+ * still: it keeps the focus after × or Esc, and the pointer has to open boxes again right then. (With
+ * something typed in it, Auto collapse is paused altogether.)
+ */
+const isSearch = (el: Element | null) => !!el && el.matches(".vll-search-input");
 
 /**
  * Auto collapse for one block (spec Part 3): the box — and the Mini-Group in it — under the
@@ -226,7 +274,7 @@ export function attachAutoCollapse(opts: {
     doc.body.hasClass("vll-grabbing") ||
     !!doc.body.querySelector(":scope > .vll-tag-picker") ||
     Array.from(doc.body.querySelectorAll(":scope > .modal-container")).some((m) => !m.contains(root)) ||
-    (isTextField(doc.activeElement) && root.contains(doc.activeElement));
+    (isTextField(doc.activeElement) && !isSearch(doc.activeElement) && root.contains(doc.activeElement));
 
   /** The chain the element `t` belongs to (nothing when it is outside every box). */
   const chainAt = (t: EventTarget | null): AutoChain => {
@@ -239,27 +287,7 @@ export function attachAutoCollapse(opts: {
     return { box: i, miniGroup: sec && boxes[i].el.contains(sec) ? sectionKey(sec) : null };
   };
 
-  // Mini-Groups: open = the class; a fold in motion keeps the class until it ends.
-  const closing = new WeakSet<HTMLElement>();
-  const mgOpen = (sec: HTMLElement) => sec.hasClass("vll-subgroup--open") && !closing.has(sec);
-  const setMiniGroup = (sec: HTMLElement, open: boolean, animate: boolean) => {
-    if (mgOpen(sec) === open) return;
-    const body = sec.querySelector<HTMLElement>(":scope > .vll-subgroup-body");
-    if (open) {
-      closing.delete(sec);
-      sec.addClass("vll-subgroup--open");
-      if (animate && body) animateFold(body, true);
-    } else if (animate && body) {
-      closing.add(sec);
-      animateFold(body, false, {
-        done: () => {
-          if (!closing.has(sec)) return;
-          closing.delete(sec);
-          sec.removeClass("vll-subgroup--open");
-        }
-      });
-    } else sec.removeClass("vll-subgroup--open");
-  };
+  const mgOpen = (sec: HTMLElement) => sec.hasClass("vll-subgroup--open");
 
   /**
    * What is really open, read from the DOM. Something may have opened or folded a box without
@@ -354,7 +382,7 @@ export function attachAutoCollapse(opts: {
       : [];
     beginComp([...boxChanges.map((i) => boxes[i].el), ...mgChanges]);
     for (const i of boxChanges) boxes[i].open(next.box === i, animate);
-    for (const sec of mgChanges) setMiniGroup(sec, sectionKey(sec) === next.miniGroup, animate);
+    for (const sec of mgChanges) foldSection(sec, sectionKey(sec) === next.miniGroup, animate ? {} : { ms: 0 });
     runComp(animate);
     const changed = !sameChain(next, current);
     current = next;
@@ -408,7 +436,7 @@ export function attachAutoCollapse(opts: {
     apply(chainAt(e.target), true);
   };
   const onFocusIn = (e: FocusEvent) => {
-    if (busy()) return;
+    if (busy() || isSearch(e.target as Element)) return; // the search field belongs to no box: nothing folds
     clearPending();
     apply(chainAt(e.target), true);
   };

@@ -388,6 +388,13 @@ body.theme-dark .vll-root {
 .vll-block:not(.vll-collapsed) > .vll-head > .vll-head-chev svg {
   transform: rotate(90deg);
 }
+/* flow-root: the first item's margin stays inside the rows, at rest as while a fold clips them (a clip
+   does that by itself, so a box starting with a Mini-Group jumped 6px when its fold ended). The header's
+   6px therefore adds to that margin, and whatever comes first gives it back: see `.vll-ungrouped:empty`,
+   `.vll-status-section:first-child` and `.vll-rows > .vll-empty`. */
+.vll-rows {
+  display: flow-root;
+}
 .vll-collapsed .vll-rows {
   display: none;
 }
@@ -403,18 +410,18 @@ body.theme-dark .vll-root {
   margin-bottom: 0;
   padding-bottom: 0;
 }
-/* Auto collapse folds the header's spacing with the rows, so nothing snaps when a fold ends (the
-   class flips at the start of an auto fold; the rows stay shown while `.vll-folding` runs). */
-.vll-auto .vll-head {
+/* An animated fold eases the header's spacing with the rows, so nothing snaps when it ends (the
+   class flips at the start of the fold; the rows stay shown while `.vll-folding` runs). */
+.vll-ease-head > .vll-block > .vll-head {
   transition-property: padding-bottom, margin-bottom, border-bottom-width;
   transition-duration: 170ms;
   transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .vll-collapsed .vll-rows.vll-folding {
-  display: block;
+  display: flow-root;
 }
 @media (prefers-reduced-motion: reduce) {
-  .vll-auto .vll-head {
+  .vll-ease-head > .vll-block > .vll-head {
     transition: none;
   }
 }
@@ -584,7 +591,10 @@ body.theme-dark .vll-root {
 .vll-ungrouped {
   min-height: 0;
   border-radius: 6px;
-  transition: min-height 0.17s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: min-height 0.17s cubic-bezier(0.2, 0.8, 0.2, 1), margin-bottom 0.17s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.vll-ungrouped:empty {
+  margin-bottom: -6px; /* the first Mini-Group sits 14px under the header (see .vll-rows) */
 }
 .vll-rows.vll-drag-links > .vll-ungrouped,
 .vll-lib-body.vll-drag-links .vll-rows > .vll-ungrouped {
@@ -638,6 +648,9 @@ body.theme-dark .vll-root {
   border: 1px var(--vll-edge-style) var(--vll-pill-edge);
   background: color-mix(in srgb, var(--vll-accent) 4%, transparent);
 }
+.vll-rows > .vll-empty {
+  margin-top: 2px; /* 8px under the header (see .vll-rows) */
+}
 .vll-empty-topic {
   color: var(--vll-text);
   font-weight: 600;
@@ -670,6 +683,11 @@ body.theme-dark .vll-root {
 .markdown-reading-view .vll-row {
   content-visibility: auto;
   contain-intrinsic-size: auto 50px;
+}
+/* Not while a fold moves: a row coming into view would shrink from the 50px guess to its real height
+   and pull everything under it up. */
+.markdown-reading-view .vll-folding .vll-row {
+  content-visibility: visible;
 }
 .markdown-reading-view .vll-lib-box {
   content-visibility: auto;
@@ -1196,6 +1214,9 @@ body.theme-dark .vll-root {
   border-radius: var(--vll-radius-mg);
   box-shadow: var(--vll-shadow-mg);
 }
+.vll-status-section:first-child {
+  margin-top: 8px; /* 14px under the header (see .vll-rows) */
+}
 /* The header is also the handle: press and drag it to reorder the Mini-Groups (src/drag.ts). */
 .vll-subgroup-head {
   display: flex;
@@ -1249,10 +1270,21 @@ body.theme-dark .vll-root {
   display: none;
   /* The card itself now frames the group, so the old left rule + deep indent are gone. */
   padding-left: 6px;
-  margin-top: 4px;
 }
-.vll-subgroup--open > .vll-subgroup-body {
+/* The space under the header is inside the body (as is every margin: flow-root), so a fold eases it
+   with the height; as a margin on the body it snapped when the fold ended. */
+.vll-subgroup-body::before {
+  content: "";
   display: block;
+  height: 4px;
+}
+.vll-subgroup-body > .vll-subgroup-empty,
+.vll-subgroup-body > .vll-section-empty {
+  margin-top: 4px; /* 8px under the header with the 4px above, as in an empty box */
+}
+.vll-subgroup--open > .vll-subgroup-body,
+.vll-subgroup-body.vll-folding {
+  display: flow-root;
 }
 /* The long dashed bar that adds something below: a Mini-Group under a box's rows, a Link Box
    under a library's boxes. */
@@ -3746,6 +3778,186 @@ body.theme-dark .vll-root.vll-skin-contrast {
   align-items: center;
   gap: 2px;
   margin-left: auto;
+}
+/* --- Library search (search.ts) --- */
+/* The field reaches under the magnifier, which turns into its ×; in a narrow pane both wrap to their
+   own line. */
+.vll-lib-head {
+  position: relative; /* the field is drawn over it while it closes */
+  isolation: isolate; /* the button's z-index counts in here only */
+}
+.vll-root .vll-search-btn {
+  position: relative;
+  z-index: 1;
+}
+.vll-root .vll-search-btn.is-active,
+.vll-root .vll-search-btn.is-active:hover {
+  background: transparent; /* it stands in the field */
+}
+.vll-search-btn > svg,
+.vll-search-x {
+  transition: opacity 320ms cubic-bezier(0.4, 0, 0.2, 1), transform 320ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.vll-search-x {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.vll-search-btn:not(.is-active) > .vll-search-x {
+  opacity: 0;
+  transform: rotate(-90deg) scale(0.75);
+}
+.vll-search-btn.is-active > svg {
+  opacity: 0;
+  transform: rotate(90deg) scale(0.75);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vll-search-btn > svg,
+  .vll-search-x {
+    transition: none;
+  }
+}
+.vll-lib-head.vll-search-open > .vll-lib-actions {
+  flex: 1 1 268px; /* the icons and a 180px field: with less room beside the title, a line of their own */
+  min-width: 0;
+}
+.vll-lib-head.vll-search-easing {
+  box-sizing: border-box;
+  overflow: clip;
+}
+.vll-search.vll-search-closing {
+  position: absolute;
+  margin: 0;
+  pointer-events: none;
+}
+.vll-search {
+  flex: 1 1 180px;
+  min-width: 0;
+  max-width: 320px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  box-sizing: border-box;
+  /* 4px taller than the icons beside it: given back, or the header grew and pushed the boxes down 4px.
+     Right: over the icons' 2px gap and under the 28px button, which is the field's ×. */
+  margin: -2px -30px -2px auto;
+  padding: 0 32px 0 10px;
+  color: var(--vll-text-muted);
+  background: var(--vll-bg-card);
+  border: 1px solid var(--vll-line);
+  border-radius: 8px;
+}
+.vll-search:focus-within {
+  border-color: var(--vll-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--vll-accent) 30%, transparent);
+}
+.vll-root input.vll-search-input,
+.vll-root input.vll-search-input:hover,
+.vll-root input.vll-search-input:focus {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  color: var(--vll-text);
+  font-family: inherit;
+  font-size: var(--font-ui-small);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  outline: none;
+}
+.vll-root input.vll-search-input::placeholder {
+  color: var(--vll-text-muted);
+  opacity: 1;
+}
+.vll-search-count {
+  flex: none;
+  color: var(--vll-text-muted);
+  font-size: var(--font-ui-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* What the search hides stays in the DOM: every action names a link by its index in the box. */
+.vll-searching .vll-rows .vll-search-out,
+.vll-searching .vll-lib-body > .vll-lib-box.vll-search-out,
+.vll-root.vll-searching .vll-add-subgroup,
+.vll-root.vll-searching .vll-add-box,
+.vll-search-none.is-off {
+  display: none;
+}
+/* Nothing found: the dashed box of an empty Link Box (.vll-empty), where the first box would be. */
+.vll-lib > .vll-search-none {
+  margin: 14px 0 0;
+  overflow-wrap: anywhere;
+}
+/* The library on its way to what a search shows (searchMotion.ts sets the heights). What leaves is
+   still drawn while it shrinks; `overflow: clip`, never hidden (see .vll-glide-clip). */
+.vll-root .vll-lib.vll-search-gliding .vll-search-moving {
+  box-sizing: border-box;
+  min-height: 0;
+  overflow: clip;
+}
+.vll-root .vll-lib.vll-search-gliding .vll-search-leave {
+  display: block;
+  pointer-events: none;
+}
+.vll-root .vll-lib.vll-search-gliding .vll-rows.vll-search-leave,
+.vll-root .vll-lib.vll-search-gliding .vll-subgroup-body.vll-search-leave {
+  display: flow-root;
+}
+.vll-root .vll-lib.vll-search-gliding .vll-search-none.vll-search-leave,
+.vll-root .vll-lib.vll-search-gliding .vll-add-subgroup.vll-search-leave,
+.vll-root .vll-lib.vll-search-gliding .vll-add-box.vll-search-leave {
+  display: flex;
+}
+/* a box's header closes up as its rows go, on the same curve */
+.vll-lib.vll-search-gliding .vll-head {
+  transition: padding-bottom 460ms cubic-bezier(0.4, 0, 0.2, 1), margin-bottom 460ms cubic-bezier(0.4, 0, 0.2, 1),
+    border-bottom-width 460ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+/* real heights to measure and move (see .vll-folding) */
+.markdown-reading-view .vll-search-gliding .vll-row,
+.markdown-reading-view .vll-search-gliding .vll-lib-box {
+  content-visibility: visible;
+}
+/* The full text colour, also in muted text: on the tint, muted falls under 4.5:1 (harness search.mjs). */
+.vll-root mark.vll-search-mark {
+  color: var(--vll-text);
+  background: color-mix(in srgb, var(--vll-accent) 24%, transparent);
+  border-radius: 3px;
+  box-shadow: inset 0 -2px 0 var(--vll-accent);
+}
+/* On a tag's own colour a tint would cost contrast: only the line under the letters. */
+.vll-root .vll-tag > mark.vll-search-mark {
+  color: inherit;
+  background: none;
+  border-radius: 0;
+  box-shadow: inset 0 -2px 0 currentColor;
+}
+/* Why a link is here when its row does not show it. */
+.vll-search-why {
+  padding: 0 9px 7px 77px; /* under the link's name: chevron, icon and their gaps */
+  color: var(--vll-text-muted);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.4;
+}
+.vll-search-why > div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vll-search-why-label {
+  font-weight: 600;
+}
+/* No drag while searching, so no grip offers it (as in a box sorted by Learning status). */
+.vll-searching .vll-row:hover > .vll-row-head .vll-row-grip {
+  display: none;
+}
+.vll-searching .vll-row:hover > .vll-row-head .vll-chev {
+  display: inline-flex;
 }
 .vll-lib-body {
   display: flex;

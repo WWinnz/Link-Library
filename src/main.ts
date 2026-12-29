@@ -86,6 +86,7 @@ import {
 } from "./linkOps";
 import { hostOf, type OGData } from "./ogFetch";
 import { SKINS, applySkin, readFenceSkin, type LinkLibrarySkin } from "./skins";
+import { hiddenBySearch, wireSearch, type SearchState } from "./search";
 import { wireAutoCollapse, chainAfter, type AutoChain, type ChainChange } from "./autoCollapse";
 import { renderSettingPreview, type PreviewKind, type PreviewSettings } from "./settingsPreview";
 
@@ -231,6 +232,14 @@ export default class VaultLinkLibraryPlugin extends Plugin {
    * Session-only, never saved; a write's re-render reads it so the hovered box stays open.
    */
   private autoOpen = new Map<string, AutoChain>();
+  /**
+   * Each library's search (search.ts), keyed like `autoOpen`. Session-only, never saved.
+   * ponytail: keyed by block like every other per-block state here, so a second pane on the same note
+   * picks the search up at its next re-render; a per-pane key if that ever bothers anyone.
+   */
+  private searches = new Map<string, SearchState>();
+  /** Per library on screen: puts its search under the block's current line, right before a write redraws it. */
+  private searchRekey = new WeakMap<HTMLElement, () => void>();
   /** Live blocks on screen, so a Theme-setting change can re-skin them in place. */
   private instances = new Set<SkinInstance>();
 
@@ -364,6 +373,7 @@ export default class VaultLinkLibraryPlugin extends Plugin {
       new Notice("Link Library: the note is gone — nothing written");
       return;
     }
+    this.searchRekey.get(el)?.();
     const { anchored, held, restoreScroll } = this.holdScroll(ctx.sourcePath, el);
     const out: { error?: string } = {};
     await this.app.vault.process(file, (data) => {
@@ -436,6 +446,7 @@ export default class VaultLinkLibraryPlugin extends Plugin {
       new Notice(`Link Library: could not save this block (${e instanceof Error ? e.message : String(e)}).`);
       return false;
     }
+    this.searchRekey.get(el)?.();
     const { anchored, held, restoreScroll } = this.holdScroll(ctx.sourcePath, el);
     rememberBlock(ctx.sourcePath, el, nextSource, restoreScroll, held); // no collapse on re-render
     const res = await writeLibrary(this.app, ctx, el, nextFence, source);
@@ -521,9 +532,11 @@ export default class VaultLinkLibraryPlugin extends Plugin {
     const libSkin = readFenceSkin(container.skin);
     const handles: Array<ReturnType<typeof renderLibrary>> = [];
     const hosts: HTMLElement[] = [];
-    const { titleEl, body, syncMasterBtns } = renderLibraryFrame(el, container, {
-      onExpandAll: () => handles.forEach((h) => h.setCollapsed(false)),
-      onCollapseAll: () => handles.forEach((h) => h.setCollapsed(true)),
+    let search: ReturnType<typeof wireSearch> | null = null;
+    const { titleEl, body, syncMasterBtns, head, actions, searchBtn } = renderLibraryFrame(el, container, {
+      onSearch: container.boxes.some((b) => b.links.length) ? () => search?.toggle() : undefined,
+      onExpandAll: () => handles.forEach((h) => h.setCollapsed(false, { animate: true })),
+      onCollapseAll: () => handles.forEach((h) => h.setCollapsed(true, { animate: true })),
       onCreateBox: (title) =>
         this.writeFence(ctx, el, { ...container, boxes: [...container.boxes, { title, links: [] }] }, source),
       onOpenSettings: this.settingsOpener()
@@ -634,9 +647,36 @@ export default class VaultLinkLibraryPlugin extends Plugin {
     });
     libInst.setAuto = auto.setAuto;
 
+    // Last: a search that was on before this re-render filters the boxes just built.
+    if (searchBtn)
+      search = wireSearch({
+        root: el,
+        head,
+        actions,
+        button: searchBtn,
+        body,
+        boxes: container.boxes,
+        targets: handles,
+        hosts,
+        store: this.searches,
+        key: blockKey,
+        // Past its 7 days too (unlike cachedOG): an old title still finds the page.
+        titleOf: (url) => this.data.ogCache[url]?.title,
+        showStatus: () => this.data.showLearningStatus,
+        onActive: (on) => {
+          auto.setPaused(on);
+          syncMasterBtns(!on && this.data.autoCollapse);
+        }
+      });
+    if (search) {
+      this.searchRekey.set(el, search.rekey);
+      libInst.refresh = search.reapply; // runs before the boxes' own: this instance was added first
+    }
+
     const stopEditBtnWatch = hideEditBlockButton(el);
     ctx.addChild(
       new LibraryRenderChild(el, () => {
+        search?.dispose();
         auto.dispose();
         for (const h of handles) h.dispose();
         for (const inst of insts) this.instances.delete(inst);
@@ -729,6 +769,17 @@ export default class VaultLinkLibraryPlugin extends Plugin {
     const blockKey = () => key().replace(/:\d+$/, "");
     const boxIndex = crossBox?.boxIndex ?? 0;
     const popularTags = () => this.getPopularTags();
+    const addTo = (links: LinkItem[], subgroup?: string) => {
+      const state = this.searches.get(blockKey()); // now: after the write this element is off the page
+      void this.addLinks({
+        notePath: params.ctx.sourcePath,
+        box,
+        subgroup,
+        links,
+        commit,
+        hidden: (added) => hiddenBySearch(state, box, added, subgroup, (url) => this.data.ogCache[url]?.title)
+      });
+    };
     return {
       rowGroup,
       getCache: (url) => this.cachedOG(url),
@@ -744,10 +795,10 @@ export default class VaultLinkLibraryPlugin extends Plugin {
       onBulkAdd: (subgroup) =>
         new BulkAddModal(
           this.app,
-          (added) => void this.addLinks({ notePath: params.ctx.sourcePath, box, subgroup, links: added, commit }),
+          (added) => addTo(added, subgroup),
           addTargetName(box, subgroup)
         ).open(),
-      onPasteLinks: (links, subgroup) => void this.addLinks({ notePath: params.ctx.sourcePath, box, subgroup, links, commit }),
+      onPasteLinks: addTo,
       onRename: (title) => {
         const next = { ...box };
         if (title) next.title = title;
@@ -1315,6 +1366,8 @@ export default class VaultLinkLibraryPlugin extends Plugin {
     subgroup?: string;
     links: LinkItem[];
     commit: (next: LibraryConfig) => Promise<boolean>;
+    /** How many of the links just added the library's search keeps off the screen. */
+    hidden: (added: LinkItem[]) => number;
   }): Promise<void> {
     const { notePath, box, subgroup, links, commit } = p;
     const index = await this.ensureLinkIndex();
@@ -1325,7 +1378,10 @@ export default class VaultLinkLibraryPlugin extends Plugin {
       const add = links.filter((l) => chosen.has(l)).map((l) => withNewLinkStatus(l, status));
       if (!add.length) return;
       const ok = await commit({ ...box, links: [...box.links, ...(subgroup ? add.map((l) => ({ ...l, subgroup })) : add)] });
-      if (ok) new Notice(addedNotice(add.length, box.title, subgroup));
+      if (!ok) return;
+      const out = p.hidden(add);
+      const why = out ? ` (${out === add.length ? "" : `${out} `}hidden by the search: clear it to see ${out === 1 ? "it" : "them"})` : "";
+      new Notice(addedNotice(add.length, box.title, subgroup) + why);
     };
     if (!here.length && !elsewhere.length) return write(new Set(fresh));
 

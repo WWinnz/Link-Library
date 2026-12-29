@@ -1,6 +1,6 @@
 {
   "name": "link-library",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Turn a code block into a link library: boxes of web links with preview cards, tags, drag and drop, and reading status.",
   "main": "main.js",
   "scripts": {
@@ -17,7 +17,7 @@
     "links",
     "bookmarks"
   ],
-  "author": "WWinnz",
+  "author": "Jakkapob Sirirungsakulwong",
   "license": "MIT",
   "devDependencies": {
     "@codemirror/state": "6.5.0",

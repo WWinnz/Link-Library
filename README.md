@@ -35,6 +35,13 @@ Tip: to save many browser tabs at once, copy their URLs with a browser extension
 - Click a box header to fold or unfold it. Click the box title, a Mini-Group name or a link name to rename it in place.
 - Or turn on **Auto collapse**: the box (and the Mini-Group in it) that the pointer rests on opens smoothly, and the rest stay folded, so you can browse a library by pointing.
 
+**Searching a library**
+
+- Click the magnifier on a Link Library's header and type: only the matching links stay, with the matches marked and the number of results in the field. Folded boxes and Mini-Groups that hold a result open by themselves.
+- It searches link names, addresses, notes and tags, the titles of pages you have previewed, and the names of boxes and Mini-Groups (a name that matches shows its links). With several words, a link has to match them all: `design figma` finds the Figma links of a "Design" box. When a row doesn't show what matched, a line under it does.
+- You can edit, copy, delete or change the status of a link you found. Dragging, removing a box and deleting a Mini-Group wait until the search is cleared, and a copy icon takes only the links shown.
+- Esc or × clears the search, and every box folds back as it was. Nothing about a search is saved in your notes.
+
 **Mini-Groups and tags**
 
 - Group the links of a box into Mini-Groups with the **CREATE MINI-GROUP +** bar.

@@ -54,8 +54,7 @@ export default async function ({ evaluate, mouse, sleep }) {
   await evaluate("(window.__AUTO = false, window.__AUTO_MG = null, __STATE.clear(), __render(), true)");
   await sleep(150);
   await click(await at(0, ".vll-head > .vll-count"));
-  const manual = await evaluate(`(() => { const rows = ${host(0)}.querySelector('.vll-rows'); return { open: !${host(0)}.querySelector(':scope > .vll-block').classList.contains('vll-collapsed'), inline: rows.style.height }; })()`);
-  ok("manual: a header click unfolds at once (no animation)", manual.open && manual.inline === "", J(manual));
+  ok("manual: a header click unfolds (click-fold.mjs holds its motion)", !(await folded(0)));
   const mbtns = await evaluate(`[...${host(0)}.querySelectorAll('.vll-icon-btn--rows')].map((b) => b.getAttribute('aria-label'))`);
   ok("manual: the buttons keep their plain labels", mbtns.every((l) => !l.includes("Auto collapse")), J(mbtns));
   await evaluate("(window.__AUTO = undefined, true)");

@@ -17,10 +17,11 @@ import {
   type Hsl,
   prettyUrl
 } from "./linkOps";
+import { foldSections, paintBoxSearch, type BoxSearch, type SearchTarget } from "./search";
 import { fetchOG, hostOf, originOf, type OGData } from "./ogFetch";
 import { createLiveWebview, type LiveWebview } from "./webview";
 import { attachDrag, firstBelow, itemsIn, itemAfter, opensOnHold } from "./drag";
-import { animateFold } from "./autoCollapse";
+import { animateFold, CLICK_FOLD, foldSection } from "./autoCollapse";
 import { registerPasteTarget } from "./pasteAtPointer";
 import { playMotion, rememberMotion } from "./glide";
 import { openLinkTagPicker, type LinkTagPicker } from "./linkTagPicker";
@@ -126,6 +127,8 @@ export interface RenderDeps {
   /** Ask the plugin to confirm + remove this whole box: out of its library, or — for a
    * standalone box — the whole block out of the note. */
   onRemoveBox: () => void;
+  /** Set by renderLibrary itself: whether the link at `index` is on screen (false = the library's search hides it). */
+  isShown?: (index: number) => boolean;
   /** Cross-box drag context — present only for boxes inside a Link Library, so a drag can
    * reach sibling boxes. Absent → the drag is scoped to this single box (standalone). */
   crossBox?: CrossBoxContext;
@@ -153,7 +156,8 @@ export interface CrossBoxContext {
 
 /** Something a box's "Collapse all" closes: a link row (its preview) or a Mini-Group. */
 interface RowCtl {
-  close(): void;
+  /** `animate`: a Mini-Group folds with the click's motion (a row's preview closes at once). */
+  close(animate?: boolean): void;
 }
 
 /** A link row as seen by its accordion group: can say whether it's open, and close itself. */
@@ -210,13 +214,29 @@ type LiveRef = { destroy: (() => void) | null };
 export function renderLibrary(
   container: HTMLElement,
   config: LibraryConfig,
-  deps: RenderDeps
-): {
+  given: RenderDeps
+): SearchTarget & {
   dispose: () => void;
   refresh: () => void;
   setCollapsed: (collapsed: boolean, opts?: { animate?: boolean; persist?: boolean }) => void;
   isCollapsed: () => boolean;
 } {
+  // The library's search, while one is on (search.ts). It opens boxes and sections only to show what it
+  // found: none of that is saved, and Auto collapse holds still, or leaving the box would fold the results.
+  let search: BoxSearch | null = null;
+  const deps: RenderDeps = {
+    ...given,
+    autoCollapse: () => !search && given.autoCollapse?.() === true,
+    setCollapsed: (on) => {
+      if (!search) given.setCollapsed(on);
+    },
+    setSectionOpen: (key, open) => {
+      if (!search) given.setSectionOpen?.(key, open);
+    },
+    // A redraw mid-search (a setting changed) must not put results back into a section folded before it.
+    isSectionOpen: (key) => search !== null || (given.isSectionOpen?.(key) ?? true),
+    isShown: (index) => !search || search.hits.has(index)
+  };
   let disposed = false;
   const isDisposed = () => disposed;
   // Cleanups whose lifetime is the whole render child.
@@ -312,8 +332,8 @@ export function renderLibrary(
   // In that mode main.ts's getCollapsed already answers "folded unless the open chain names it".
   const auto = () => deps.autoCollapse?.() === true;
   let blockCollapsed = deps.getCollapsed();
-  const applyCollapsed = () => {
-    container.toggleClass("vll-auto", auto()); // lets the header's spacing ease with an auto fold
+  const applyCollapsed = (ease = auto()) => {
+    container.toggleClass("vll-ease-head", ease); // the header's spacing eases with an animated fold
     block.toggleClass("vll-collapsed", blockCollapsed);
     // Expand all / Collapse all act on what is inside the box, and a collapsed box shows none of
     // it: they stay in place but disabled (dimmed), so the header keeps its shape instead of
@@ -340,20 +360,22 @@ export function renderLibrary(
       applyCollapsed(); // already applied for an animated fold: harmless
       if (auto()) rowCtls.forEach((c) => c.close());
     };
+    const fold = !opts.animate ? { ms: 0 } : auto() ? {} : CLICK_FOLD;
+    const ease = auto() || opts.animate === true;
     if (!collapsed) {
       ensureRows(); // build rows the first time this box is expanded
-      applyCollapsed();
-      if (opts.animate) animateFold(rowsRegion, true);
-    } else if (opts.animate) {
+      applyCollapsed(ease);
+      animateFold(rowsRegion, true, fold);
+    } else {
       // Measure the rows first (animateFold reads their height), then flip the class: the rows
       // stay shown while they fold (`.vll-folding`) and the header's spacing eases with them.
-      animateFold(rowsRegion, false, { done: settle });
-      applyCollapsed();
-    } else settle();
+      animateFold(rowsRegion, false, { ...fold, done: settle });
+      applyCollapsed(ease);
+    }
   };
   const toggleCollapsed = () => {
     if (auto()) return; // the pointer decides
-    setCollapsedTo(!blockCollapsed);
+    setCollapsedTo(!blockCollapsed, { animate: true });
   };
   blockChev.onclick = toggleCollapsed;
   // A click on the header's own surface (the count, the dots, the empty space) folds / unfolds
@@ -503,7 +525,8 @@ export function renderLibrary(
     const shownOrder = () =>
       Array.from(rowsRegion.querySelectorAll<HTMLElement>(".vll-row"))
         .filter((r) => r.getClientRects().length > 0)
-        .map((r) => Number(r.dataset.index));
+        .map((r) => Number(r.dataset.index))
+        .filter((i) => !search || search.hits.has(i)); // one the search just hid is still drawn while it shrinks
     const selectCtx: SelectionCtx = {
       toggle: (i) => {
         if (selected.has(i)) selected.delete(i);
@@ -537,6 +560,7 @@ export function renderLibrary(
         renderStatusSection(rowsRegion, sec, config.links, rowCtls, ...rowArgs);
       }
       syncSelection();
+      if (search) paintBoxSearch(block, search, config.links.length);
       playGlide();
       return;
     }
@@ -557,6 +581,7 @@ export function renderLibrary(
 
     makeAddSubgroupControl(rowsRegion, deps);
     syncSelection(); // rows were just rebuilt (e.g. a refresh): repaint whatever is still picked
+    if (search) paintBoxSearch(block, search, config.links.length);
     playGlide();
   };
   // The render a status click or a switch caused: play the glide recorded before the write (glide.ts).
@@ -581,23 +606,27 @@ export function renderLibrary(
     const off = auto() ? " (off while Auto collapse is on)" : ""; // they stay, dimmed (applyCollapsed)
     makeIconBtn(headActions, "chevrons-up-down", `Expand all Mini-Groups${off}`, () => {
       for (const s of Array.from(rowsRegion.querySelectorAll<HTMLElement>(":scope > .vll-subgroup"))) {
-        s.addClass("vll-subgroup--open");
+        foldSection(s, true, CLICK_FOLD);
         if (s.dataset.status !== undefined) deps.setSectionOpen?.(s.dataset.status, true); // a section's fold is kept
       }
     }).addClass("vll-icon-btn--rows", "vll-icon-btn--groups");
-    makeIconBtn(headActions, "chevrons-down-up", `Collapse all${off}`, () => rowCtls.forEach((c) => c.close())).addClass("vll-icon-btn--rows");
+    makeIconBtn(headActions, "chevrons-down-up", `Collapse all${off}`, () => rowCtls.forEach((c) => c.close(true))).addClass("vll-icon-btn--rows");
     // The last three sit in the same columns as every row's copy / edit / delete below.
     // Copy takes the box's own links — the ones in no Mini-Group (each Mini-Group has its own Copy).
     // Sorted by Learning status there are no Mini-Groups on screen: every link.
-    const loose = sortedByStatus(config, deps.showStatus())
-      ? config.links
-      : ungroupedIndices(config.links, config.subgroups).map((i) => config.links[i]);
+    // (While the library is searched: only the ones shown, like every copy icon.)
+    const loose = (sortedByStatus(config, deps.showStatus()) ? config.links.map((_, i) => i) : ungroupedIndices(config.links, config.subgroups))
+      .filter((i) => !search || search.hits.has(i))
+      .map((i) => config.links[i]);
     makeIconBtn(headActions, "copy", "Copy the links", () =>
       void copyToClipboard(linksToUrlList(loose), copiedNotice(loose.length))
     ).disabled = loose.length === 0;
     makeIconBtn(headActions, "tag", "Edit tags", () => deps.onEditGroupTags(undefined));
     // Asks first: the plugin shows a confirm dialog before anything is removed.
-    makeIconBtn(headActions, "trash-2", "Remove box", () => deps.onRemoveBox()).addClass("vll-icon-btn--danger");
+    // Off while the library is searched: it would take the hidden links along.
+    const remove = makeIconBtn(headActions, "trash-2", "Remove box", () => deps.onRemoveBox());
+    remove.addClass("vll-icon-btn--danger");
+    remove.disabled = search !== null;
     applyCollapsed(); // the two row-level buttons were just (re)built: give them the current state
   };
 
@@ -609,6 +638,32 @@ export function renderLibrary(
     for (const d of rowDisposers) d();
     for (const d of blockDisposers) d();
   };
+  const applySearch = (next: BoxSearch | null, folded: readonly string[] = []) => {
+    if (!search && !next) return;
+    clearSelection(); // a picked link must not go out of sight and still be deleted
+    search = next;
+    if (next) {
+      if (next.hits.size) setCollapsedTo(false); // builds the rows if need be (drawn filtered: renderRows)
+      if (rowsBuilt) {
+        paintBoxSearch(block, next, config.links.length);
+        foldSections(rowsRegion, () => true);
+        // a preview still open on a hidden row would keep its web page running
+        for (const r of Array.from(rowsRegion.querySelectorAll<HTMLElement>(".vll-row.vll-open.vll-search-out"))) rowClosers.get(r)?.();
+      }
+    } else {
+      paintBoxSearch(block, null, config.links.length);
+      foldSections(rowsRegion, (sec) =>
+        auto()
+          ? false
+          : sec.dataset.status !== undefined
+            ? deps.isSectionOpen?.(sec.dataset.status) ?? true
+            : !folded.includes(sec.dataset.subgroup ?? "")
+      );
+      setCollapsedTo(deps.getCollapsed(), { persist: false });
+    }
+    renderHeader();
+  };
+
   // refresh repaints header+rows in place — used when out-of-band state changes
   // (tag colours, the webview setting) without a file write to trigger a re-render.
   return {
@@ -627,7 +682,13 @@ export function renderLibrary(
     // persisted). By default it persists, so the state survives the re-render a later write
     // triggers.
     setCollapsed: setCollapsedTo,
-    isCollapsed: () => blockCollapsed
+    isCollapsed: () => blockCollapsed,
+    applySearch,
+    // Under Auto collapse the pointer folded them, not the user: nothing to put back.
+    foldedGroups: () =>
+      auto() ? [] : Array.from(rowsRegion.querySelectorAll<HTMLElement>(".vll-subgroup[data-subgroup]:not(.vll-subgroup--open)")).map(
+        (sec) => sec.dataset.subgroup ?? ""
+      )
   };
 }
 
@@ -661,8 +722,17 @@ export function renderLibraryFrame(
     onCollapseAll: () => void;
     onCreateBox: (title: string) => Promise<boolean>;
     onOpenSettings?: () => void;
+    /** The magnifier's click (search.ts). Absent = no magnifier (a preview, a library with no links). */
+    onSearch?: () => void;
   }
-): { titleEl: HTMLElement; body: HTMLElement; syncMasterBtns: (auto: boolean) => void } {
+): {
+  titleEl: HTMLElement;
+  body: HTMLElement;
+  syncMasterBtns: (auto: boolean) => void;
+  head: HTMLElement;
+  actions: HTMLElement;
+  searchBtn: HTMLElement | null;
+} {
   el.empty();
   el.addClass("vll-root");
   // .vll-block gives the frame the same skinned surface as a Link Box.
@@ -676,6 +746,7 @@ export function renderLibraryFrame(
 
   // Master actions, as the same icon buttons a box header uses: open / close every box.
   const actions = head.createDiv({ cls: "vll-lib-actions" });
+  const searchBtn = opts.onSearch ? makeIconBtn(actions, "search", "Search this library", opts.onSearch) : null;
   const masterLabels = ["Expand all boxes", "Collapse all boxes"];
   const masterBtns = [
     makeIconBtn(actions, "chevrons-up-down", masterLabels[0], opts.onExpandAll),
@@ -703,7 +774,7 @@ export function renderLibraryFrame(
     placeholder: "Link Box name",
     onCreate: opts.onCreateBox
   });
-  return { titleEl, body, syncMasterBtns };
+  return { titleEl, body, syncMasterBtns, head, actions, searchBtn };
 }
 
 /**
@@ -815,6 +886,12 @@ function makeAddLinkPill(parent: HTMLElement, ariaLabel: string, onOpen: () => v
   });
 }
 
+/** A section's copy icon: its links, or only the ones on screen while the library is searched. */
+function copyShown(indices: number[], links: LinkItem[], deps: RenderDeps): void {
+  const shown = indices.filter((i) => deps.isShown?.(i) ?? true).map((i) => links[i]);
+  void copyToClipboard(linksToUrlList(shown), copiedNotice(shown.length));
+}
+
 async function copyToClipboard(text: string, notice: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
@@ -899,7 +976,7 @@ function renderSubgroupSection(
   const header = section.createDiv({ cls: "vll-subgroup-head" });
   // The header is the handle: press and drag it to reorder the Mini-Groups.
   attachGroupDrag(header, section, name, parent, deps, rowDisposers, reRender, isDisposed);
-  opensOnHold.set(header, () => section.addClass("vll-subgroup--open")); // a link held over it while closed
+  opensOnHold.set(header, () => foldSection(section, true, { ms: 0 })); // a link held over it while closed
   const chev = header.createSpan({ cls: "vll-chev" });
   setIcon(chev, "chevron-right");
   const titleEl = header.createSpan({ cls: "vll-subgroup-title", text: name });
@@ -912,9 +989,7 @@ function renderSubgroupSection(
   makeAddLinkPill(right, `Add one or more links to '${name}'`, () => deps.onBulkAdd(name));
   // Copy / tags / delete, in the same three columns as the rows of this group.
   const icons = right.createSpan({ cls: "vll-icon-group" });
-  makeIconBtn(icons, "copy", "Copy the links", () =>
-    void copyToClipboard(linksToUrlList(groupLinks), copiedNotice(groupLinks.length))
-  ).disabled = groupLinks.length === 0;
+  makeIconBtn(icons, "copy", "Copy the links", () => copyShown(indices, linksArr, deps)).disabled = groupLinks.length === 0;
   makeIconBtn(icons, "tag", "Edit tags", () => deps.onEditGroupTags(name));
   // Asks first: the plugin shows a confirm dialog before anything is deleted.
   makeIconBtn(icons, "trash-2", `Delete Mini-Group '${name}'`, () =>
@@ -923,7 +998,7 @@ function renderSubgroupSection(
 
   header.onclick = () => {
     if (deps.autoCollapse?.() === true) return; // the pointer decides
-    section.toggleClass("vll-subgroup--open", !section.hasClass("vll-subgroup--open"));
+    foldSection(section, !section.hasClass("vll-subgroup--open"), CLICK_FOLD);
   };
   makeSubgroupTitleEditable(titleEl, name, deps);
 
@@ -939,7 +1014,7 @@ function renderSubgroupSection(
   }
 
   // Registered alongside its rows so Collapse all folds this section too.
-  rowCtls.push({ close: () => section.removeClass("vll-subgroup--open") });
+  rowCtls.push({ close: (animate) => foldSection(section, false, animate ? CLICK_FOLD : { ms: 0 }) });
 }
 
 /**
@@ -976,14 +1051,12 @@ function renderStatusSection(
   paintStatus(count, sec.def);
   setIcon(count.createSpan({ cls: "vll-stc-icon" }), sec.def?.icon ?? "help-circle");
   count.createSpan({ cls: "vll-stc-num", text: String(sec.indices.length) });
-  const links = sec.indices.map((i) => linksArr[i]);
   const icons = header.createDiv({ cls: "vll-head-actions" }).createSpan({ cls: "vll-icon-group" });
-  makeIconBtn(icons, "copy", "Copy the links", () => void copyToClipboard(linksToUrlList(links), copiedNotice(links.length))).disabled =
-    links.length === 0;
+  makeIconBtn(icons, "copy", "Copy the links", () => copyShown(sec.indices, linksArr, deps)).disabled = sec.indices.length === 0;
   header.onclick = () => {
     if (deps.autoCollapse?.() === true) return; // the pointer decides
     const next = !section.hasClass("vll-subgroup--open");
-    section.toggleClass("vll-subgroup--open", next);
+    foldSection(section, next, CLICK_FOLD);
     deps.setSectionOpen?.(sec.key, next);
   };
   const body = section.createDiv({ cls: "vll-subgroup-body" });
@@ -999,8 +1072,8 @@ function renderStatusSection(
   }
   // Collapse all folds it too, and the fold is kept.
   rowCtls.push({
-    close: () => {
-      section.removeClass("vll-subgroup--open");
+    close: (animate) => {
+      foldSection(section, false, animate ? CLICK_FOLD : { ms: 0 });
       deps.setSectionOpen?.(sec.key, false);
     }
   });

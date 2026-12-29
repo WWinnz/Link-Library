@@ -120,6 +120,8 @@ export function attachDrag(spec: DragSpec): () => void {
   const onDown = (e: PointerEvent) => {
     if (live || e.button !== 0) return;
     if ((e.target as Element).closest(NO_DRAG)) return;
+    // A library being searched hides links: a place between the shown ones says nothing (spec 2026-12-23).
+    if (spec.handle.closest(".vll-searching")) return;
     if (spec.when?.() === false) return;
     e.preventDefault(); // keep CM6 from placing a cursor / starting a selection
     e.stopPropagation();

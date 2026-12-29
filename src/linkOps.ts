@@ -29,6 +29,117 @@ export function librarySummary(boxes: ReadonlyArray<{ links: readonly unknown[] 
   return { total, label };
 }
 
+// --- Library search (spec 2026-12-23) ---
+
+/** Why a link matched, when nothing on its row shows it. */
+export interface SearchReason {
+  label: "Page title" | "Address" | "Note" | "Mini-Group";
+  text: string;
+}
+/** The matching links of one box: ORIGINAL index → reasons (empty when the row or a title shows them all). */
+export type BoxHits = Map<number, SearchReason[]>;
+export interface SearchResult {
+  words: string[];
+  total: number;
+  /** One entry per box, in the library's order. */
+  boxes: BoxHits[];
+}
+
+/** Lower case, one UTF-16 unit for one, so a place found in the folded text is the same place in the text. */
+const foldCase = (s: string) =>
+  s.replace(/[^ -~]|[A-Z]/g, (c) => {
+    const l = c.toLowerCase();
+    return l.length === c.length ? l : c;
+  });
+
+/** The words of a query. A pasted address loses what a row never shows: the scheme, `www.`, the last slash. */
+export function searchWords(query: string): string[] {
+  const words = query
+    .normalize("NFC")
+    .split(/\s+/)
+    .map((w) => foldCase(w).replace(/^(?:https?:\/\/)?(?:www\.)?/, "").replace(/(.)\/$/, "$1"))
+    .filter(Boolean);
+  return [...new Set(words)];
+}
+
+/**
+ * The whole address without its scheme, to be found by either way of writing it: percent-escapes read
+ * as text (a Thai path shows as %E0… on the row), and as they are (an address pasted from a browser).
+ */
+function plainAddress(url: string): string[] {
+  const bare = url.replace(/^https?:\/\/(www\.)?/i, "");
+  try {
+    return [decodeURIComponent(bare), bare];
+  } catch {
+    return [bare]; // a stray % in the address
+  }
+}
+
+/**
+ * The links of a library that match `query`: every word has to be found somewhere — on the row (name,
+ * host, tag), in the box title or Mini-Group name, or in what the row does not show (the address behind
+ * a name, the cached page title, the note). Plain text, case ignored. Null = nothing to search for.
+ * It only reads: the indices are the box's own, so an action on a shown link hits that link.
+ */
+export function searchLibrary(
+  boxes: readonly LibraryConfig[],
+  query: string,
+  opts: { titleOf?: (url: string) => string | undefined; showStatus?: boolean } = {}
+): SearchResult | null {
+  const words = searchWords(query);
+  if (!words.length) return null;
+  let total = 0;
+  const out = boxes.map((box) => {
+    const hits: BoxHits = new Map();
+    // Sorted by Learning status, a box draws no Mini-Groups: their names are not on screen.
+    const groupsShown = !sortedByStatus(box, opts.showStatus ?? true);
+    box.links.forEach((link, index) => {
+      const shownUrl = prettyUrl(link.url);
+      const group = link.subgroup !== undefined && box.subgroups?.includes(link.subgroup) ? link.subgroup : undefined;
+      const seen = [link.label ?? shownUrl, shownUrl.split("/")[0], link.tag, box.title, groupsShown ? group : undefined]
+        .filter((s): s is string => !!s)
+        .map(foldCase);
+      const unseen: SearchReason[] = [];
+      const add = (label: SearchReason["label"], text: string | undefined) => {
+        if (text) unseen.push({ label, text });
+      };
+      add("Page title", opts.titleOf?.(link.url));
+      add("Mini-Group", groupsShown ? undefined : group);
+      add("Note", link.note);
+      for (const a of plainAddress(link.url)) add("Address", a);
+      const why = new Set<SearchReason>();
+      for (const w of words) {
+        if (seen.some((s) => s.includes(w))) continue;
+        const r = unseen.find((u) => foldCase(u.text).includes(w));
+        if (!r) return; // this word is nowhere: not a match
+        why.add(r);
+      }
+      hits.set(index, [...why]);
+    });
+    total += hits.size;
+    return hits;
+  });
+  return { words, total, boxes: out };
+}
+
+/** Where `words` are in `text`: [start, end) pairs in order, overlapping and touching ones joined. */
+export function matchRanges(text: string, words: readonly string[]): Array<[number, number]> {
+  const hay = foldCase(text);
+  const all: Array<[number, number]> = [];
+  for (const w of words) {
+    if (!w) continue;
+    for (let i = hay.indexOf(w); i >= 0; i = hay.indexOf(w, i + w.length)) all.push([i, i + w.length]);
+  }
+  all.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const out: Array<[number, number]> = [];
+  for (const [from, to] of all) {
+    const last = out[out.length - 1];
+    if (last && from <= last[1]) last[1] = Math.max(last[1], to);
+    else out.push([from, to]);
+  }
+  return out;
+}
+
 /** `indices` without repeats and without anything that is not a link of `links`, order kept. */
 function validIndices(links: unknown[], indices: number[]): number[] {
   return indices.filter((i, n) => Number.isInteger(i) && links[i] !== undefined && indices.indexOf(i) === n);

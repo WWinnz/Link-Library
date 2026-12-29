@@ -30,7 +30,8 @@ const {
   pasteSummary, addButton, shortPlace, addedNotice, pickRange, isScrollJump,
   tagColours, hueHex, hueName, toneOf,
   commitTypedTags, matchingTags, renamePicked, mergeTarget, tagPlaces,
-  fenceRe, fenceOrdinalAt, applyGroupTagsInNote
+  fenceRe, fenceOrdinalAt, applyGroupTagsInNote,
+  searchWords, searchLibrary, matchRanges
 } = await import(outFile);
 const BUILT = BUILTIN_STATUSES; // today's four statuses, the list every status check below reads
 
@@ -1338,6 +1339,84 @@ check("webMediaOnly drops a page-supplied image / icon that is not http(s)", () 
   assert.equal(webMediaOnly(web), web, "a clean entry comes back as the same object");
   const none = { status: "error", host: "a.com", fetchedAt: 1 };
   assert.equal(webMediaOnly(none), none);
+});
+
+// --- Library search (spec 2026-12-23): the indices it returns drive edits and deletes ---
+const LIB = [
+  { title: "Design Resource", links: [
+    { url: "https://www.figma.com/community" },
+    { url: "https://example.com/abc", label: "Icons", note: "free set", tag: "Assets" },
+    { url: "https://dribbble.com/" }
+  ] },
+  { title: "Github Repo", subgroups: ["Agent Skills"], links: [
+    { url: "https://github.com/a/figma-mcp", subgroup: "Agent Skills" },
+    { url: "https://github.com/a/other" },
+    { url: "https://example.com/%E0%B9%81%E0%B8%A1%E0%B8%A7?v=Q1" }
+  ] },
+  { links: [{ url: "https://x.dev/", subgroup: "Gone" }] }
+];
+const TITLES = { "https://dribbble.com/": "Dribbble - Discover the World's Top Designers", "https://example.com/abc": "Best Plugins of 2026" };
+const find = (q, opts = {}, lib = LIB) => {
+  const r = searchLibrary(lib, q, { titleOf: (u) => TITLES[u], ...opts });
+  return r && r.boxes.map((h) => [...h.keys()]);
+};
+const why = (q, box, i, opts = {}, lib = LIB) =>
+  searchLibrary(lib, q, { titleOf: (u) => TITLES[u], ...opts }).boxes[box].get(i).map((r) => `${r.label}: ${r.text}`);
+
+check("search: original indices, case ignored, every word needed", () => {
+  assert.deepEqual(find("FIGMA"), [[0], [0], []]);
+  assert.deepEqual(find("figma mcp"), [[], [0], []]);
+  assert.deepEqual(find("figma nowhere"), [[], [], []]);
+  assert.equal(searchLibrary(LIB, "figma").total, 2);
+});
+check("search: a box title or Mini-Group name brings its links, one more word narrows them", () => {
+  assert.deepEqual(find("design resource"), [[0, 1, 2], [], []]);
+  assert.deepEqual(find("design figma"), [[0], [], []]);
+  assert.deepEqual(find("agent"), [[], [0], []]);
+  assert.deepEqual(find("gone"), [[], [], []], "a Mini-Group the box does not list is not a name on screen");
+  assert.deepEqual(find("link library"), [[], [], []], "an untitled box's stand-in title is not its name");
+});
+check("search: names, tags, notes, page titles and addresses are searched; the scheme is not", () => {
+  assert.deepEqual(find("icons"), [[1], [], []]);
+  assert.deepEqual(find("assets"), [[1], [], []]);
+  assert.deepEqual(find("free"), [[1], [], []]);
+  assert.deepEqual(find("designers"), [[2], [], []]);
+  assert.deepEqual(find("https"), [[], [], []]);
+});
+check("search: a pasted address, a Thai path, markup and patterns are plain text", () => {
+  assert.deepEqual(find("https://www.github.com/a/other/"), [[], [1], []]);
+  assert.deepEqual(find("www.figma.com"), [[0], [], []], "www. without the scheme");
+  const thai = "https://th.wikipedia.org/wiki/%E0%B9%81%E0%B8%A1%E0%B8%A7";
+  const named = [{ links: [{ url: thai, label: "Cat" }, { url: thai }] }];
+  for (const q of [thai, "แมว", "https://th.wikipedia.org/wiki/แมว"]) assert.deepEqual(find(q, {}, named), [[0, 1]], q);
+  assert.deepEqual(find("แมว"), [[], [2], []]);
+  assert.deepEqual(find("v=q1"), [[], [2], []]);
+  assert.deepEqual(find("<b>"), [[], [], []]);
+  assert.deepEqual(find(".*"), [[], [], []]);
+  assert.deepEqual(find("100%", {}, [{ links: [{ url: "https://a.com/100%" }] }]), [[0]]);
+});
+check("search: a reason only for what the row does not show", () => {
+  assert.deepEqual(why("icons", 0, 1), []);
+  assert.deepEqual(why("example.com", 0, 1), []);
+  assert.deepEqual(why("abc", 0, 1), ["Address: example.com/abc"]);
+  assert.deepEqual(why("plugins free", 0, 1), ["Page title: Best Plugins of 2026", "Note: free set"]);
+  assert.deepEqual(why("agent", 1, 0), []);
+  const sorted = LIB.map((b) => ({ ...b, groupBy: "status" }));
+  assert.deepEqual(why("agent", 1, 0, {}, sorted), ["Mini-Group: Agent Skills"]);
+  assert.deepEqual(why("agent", 1, 0, { showStatus: false }, sorted), [], "Learning status off draws the Mini-Groups");
+});
+check("search: nothing to look for is null, and the library is only read", () => {
+  for (const q of ["", "   ", "https://"]) assert.equal(searchLibrary(LIB, q), null, q);
+  const before = JSON.stringify(LIB);
+  find("design figma");
+  assert.equal(JSON.stringify(LIB), before);
+  assert.deepEqual(searchWords(" A a  b "), ["a", "b"]);
+});
+check("search: marks are joined, in order, at the places of the original text", () => {
+  assert.deepEqual(matchRanges("GitHub git", ["git", "hub"]), [[0, 6], [7, 10]]);
+  assert.deepEqual(matchRanges("aaaa", ["aa"]), [[0, 4]]);
+  assert.deepEqual(matchRanges("İx Figma", ["figma"]), [[3, 8]], "a letter that grows in lower case shifts nothing");
+  assert.deepEqual(matchRanges("none", ["x"]), []);
 });
 
 console.log(`\n${passed} checks passed${failed.length ? `, ${failed.length} FAILED` : ""}.`);

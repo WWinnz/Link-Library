@@ -150,9 +150,12 @@
       const el = host.createDiv({ cls: ["block-language-link-library", "vll-root", ...sk] });
       const handles = (window.__handles = []);
       // the real frame code (render.ts renderLibraryFrame), as main.ts renderContainerBlock calls it
-      const { body } = vll.renderLibraryFrame(el, { title: "Link Library", boxes }, {
-        onExpandAll: () => handles.forEach((h) => h.setCollapsed(false)),
-        onCollapseAll: () => handles.forEach((h) => h.setCollapsed(true)),
+      window.__search?.dispose(); // the block being replaced (search.mjs)
+      window.__search = null;
+      const { body, head: libHead, actions, searchBtn, syncMasterBtns } = vll.renderLibraryFrame(el, { title: "Link Library", boxes }, {
+        onSearch: boxes.some((b) => b.links.length) ? () => window.__search?.toggle() : undefined,
+        onExpandAll: () => handles.forEach((h) => h.setCollapsed(false, { animate: true })),
+        onCollapseAll: () => handles.forEach((h) => h.setCollapsed(true, { animate: true })),
         onCreateBox: async () => true,
         onOpenSettings: () => window.__LOG.push("open-settings")
       });
@@ -193,6 +196,16 @@
         });
         window.__autoWires.push(window.__libWire, window.__sWire);
       }
+      // The library's search, wired last as main.ts does (search.mjs)
+      if (searchBtn)
+        window.__search = vll.wireSearch({
+          root: el, head: libHead, actions, button: searchBtn, body,
+          boxes: boxes.map((b) => vll.parseFence(JSON.stringify(b)).box),
+          targets: handles, hosts: [...body.querySelectorAll(":scope > .vll-lib-box")],
+          store: (window.__SEARCHES ??= new Map()), key: () => window.__SKEY ?? "lib",
+          titleOf: (u) => window.__TITLES?.[u], showStatus: () => window.__STATUS_OFF !== true,
+          onActive: (on) => { window.__libWire?.setPaused(on); syncMasterBtns(!on && window.__AUTO === true); }
+        });
     };
     window.__q = (s) => document.querySelector(s);
     window.__at = (s, fx = 0.5, fy = 0.5) => { const r = __q(s).getBoundingClientRect(); return { x: r.left + r.width * fx, y: r.top + r.height * fy }; };
